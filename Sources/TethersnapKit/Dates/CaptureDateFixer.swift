@@ -181,7 +181,7 @@ public struct CaptureDateFixer: Sendable {
         case image
         case video
         /// Media with no losslessly rewritable date tag (camera RAW, WebP, GIF,
-        /// BMP, WebM, AVI, MTS, M2TS): only the Finder dates are set.
+        /// BMP, WebM, AVI, MTS, M2TS, OSV): only the Finder dates are set.
         case fileDatesOnly
     }
 

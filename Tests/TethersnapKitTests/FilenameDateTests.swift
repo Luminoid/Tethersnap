@@ -42,6 +42,10 @@ struct FilenameDateTests {
         Expectation("IMG_20260830_123456.jpg", 2026, 8, 30, 12, 34, 56),
         Expectation("PXL_20260830_123456789.jpg", 2026, 8, 30, 12, 34, 56),
         Expectation("Game_20260830123456.webm", 2026, 8, 30, 12, 34, 56),
+        // Timestamped DJI camera and drone filenames use the same compact timestamp.
+        Expectation("DJI_20261114123456_0001_D.JPG", 2026, 11, 14, 12, 34, 56),
+        Expectation("DJI_20261114123507_0002_D.MP4", 2026, 11, 14, 12, 35, 7),
+        Expectation("DJI_20261114123611_0003_WIDE.DNG", 2026, 11, 14, 12, 36, 11),
         // Hyphenated
         Expectation("Screenshot 2026-08-30 at 12.34.56 PM.png", 2026, 8, 30, 12, 34, 56),
         Expectation("Screenshot 2026-08-30 at 12.34.56 AM.png", 2026, 8, 30, 0, 34, 56),
@@ -59,6 +63,8 @@ struct FilenameDateTests {
         "IMG_1234.jpg",
         "20261330123456_1.jpg", // month 13
         "19890830123456_1.jpg", // year 1989
+        "DJI_19700901222354_0001_D.JPG", // unset Osmo Nano clock observed on hardware
+        "DJI_0001.DNG", // sequence-only numbering on older DJI devices
         "2026-02-30_12-00-00.jpg", // February 30
         "2026-08-30.png", // date only
         "IMG_2026083012345.jpg", // thirteen digits

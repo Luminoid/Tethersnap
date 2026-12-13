@@ -25,12 +25,13 @@ struct FileDatesOnlyFormatTests {
     }
 
     @Test
-    func `RAW, WebP, GIF, BMP, WebM, AVI, and MTS get Finder dates only`() async throws {
+    func `RAW, WebP, GIF, BMP, WebM, AVI, MTS, and OSV get Finder dates only`() async throws {
         let folder = try VolumeFixtures.makeRoot("fileDatesOnly")
         defer { try? FileManager.default.removeItem(at: folder) }
         let names = [
             "IMG_20260830_123457.CR3", "IMG_20260830_123458.webp", "20260830123459_1.gif",
             "20260830123500_1.bmp", "Game_20260830123501.webm", "Game_20260830123502.avi", "Game_20260830123503.mts",
+            "DJI_20260830123504_0001_D.OSV",
         ]
         try VolumeFixtures.populate(folder, names, contents: Data([0x00, 0x01, 0x02]))
 

@@ -2,7 +2,7 @@
 "nosource.title" = "未选择来源";
 "nosource.message" = "通过 USB 连接主机或相机、插入存储卡，或选择“文件 › 打开文件夹…”。";
 "nosource.hint_switch" = "Nintendo Switch 或 Switch 2：系统设置 → 数据管理 → 管理截图和视频 → 通过 USB 连接复制到电脑，用全功能数据线连接主机底部的 USB-C 接口（不要通过底座）。";
-"nosource.hint_camera" = "相机：选择其 PTP 或 MTP USB 模式。若“图像捕捉”抢先打开，请在其中将“连接此相机时打开”设为“无应用程序”。";
+"nosource.hint_camera" = "通过 USB 连接相机时，请选择 PTP 或 MTP 模式。若“图像捕捉”打开，请在其中将“连接此相机时打开”设为“无应用程序”。DJI 相机和无人机可通过 USB 文件传输或读卡器连接，再在侧栏的“磁盘”中选择相应的存储设备。";
 "nosource.hint_drive" = "PS5、PS4、Steam Deck：没有面向 Mac 的 USB 模式。请插入主机写入过的 U 盘或存储卡，或打开从中复制出的文件夹。";
 "source.opening" = "正在打开 %@…";
 "help.cancel_opening" = "停止等待此来源，回到未选择来源的状态";
@@ -94,7 +94,7 @@
 
 /* 根据文件名修正日期 */
 "datefix.title" = "根据文件名修正日期";
-"datefix.explainer" = "读取每个文件名中的时间戳（主机、手机和截图的命名格式），写入为拍摄日期，并同步设置访达中的日期。JPEG、PNG、TIFF 和 HEIC 照片以及 MP4 和 MOV 视频会写入内嵌日期（视频仅就地修补影片头，不会重新编码）；RAW、WebP、GIF、BMP、WebM、AVI、MTS 和 M2TS 文件只更新访达日期。";
+"datefix.explainer" = "读取每个文件名中的时间戳，并同步设置访达中的日期。JPEG、PNG、TIFF 和 HEIC 照片会写入内嵌日期，MP4、M4V 和 MOV 视频会就地更新文件头中的日期。RAW、WebP、GIF、BMP、WebM、AVI、MTS、M2TS 和 OSV 文件只更新访达日期。";
 "datefix.folder" = "文件夹";
 "datefix.change_folder" = "更改…";
 "datefix.include_subfolders" = "包含子文件夹";

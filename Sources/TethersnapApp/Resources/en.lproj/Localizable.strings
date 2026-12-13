@@ -2,7 +2,7 @@
 "nosource.title" = "No Source Selected";
 "nosource.message" = "Connect a console or camera over USB, insert a memory card, or choose File › Open Folder…";
 "nosource.hint_switch" = "Nintendo Switch or Switch 2: System Settings → Data Management → Manage Screenshots and Videos → Copy to PC via USB, from the console's bottom USB-C port (not the dock) with a full-data cable.";
-"nosource.hint_camera" = "Camera: choose its PTP or MTP USB mode. If Image Capture opens instead, set \"Connecting this camera opens\" to \"No application\" there.";
+"nosource.hint_camera" = "Choose PTP or MTP mode for USB cameras. If Image Capture opens, set \"Connecting this camera opens\" to \"No application\" there. For DJI cameras and drones, use USB file transfer or a card reader, then select the storage under Drives.";
 "nosource.hint_drive" = "PS5, PS4, Steam Deck: these have no USB mode for a Mac. Insert the drive or card the console wrote to, or open a folder copied from it.";
 "source.opening" = "Opening %@…";
 "help.cancel_opening" = "Stop waiting for this source and go back to no source";
@@ -94,7 +94,7 @@
 
 /* Fix dates from filenames */
 "datefix.title" = "Fix Dates from Filenames";
-"datefix.explainer" = "Reads the timestamp in each filename (console, phone, and screenshot naming patterns), stores it as the capture date, and sets the Finder dates to match. The date is embedded in JPEG, PNG, TIFF, and HEIC photos and in MP4 and MOV videos (the movie header is patched in place, nothing is re-encoded); RAW, WebP, GIF, BMP, WebM, AVI, MTS, and M2TS files get Finder dates only.";
+"datefix.explainer" = "Reads the timestamp in each filename and sets the Finder dates to match. It also embeds the date in JPEG, PNG, TIFF, and HEIC photos and patches the header in MP4, M4V, and MOV videos. RAW, WebP, GIF, BMP, WebM, AVI, MTS, M2TS, and OSV files get Finder dates only.";
 "datefix.folder" = "Folder";
 "datefix.change_folder" = "Change…";
 "datefix.include_subfolders" = "Include subfolders";

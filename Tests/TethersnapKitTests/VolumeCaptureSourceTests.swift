@@ -35,6 +35,66 @@ struct VolumeCaptureSourceTests {
     }
 
     @Test
+    func `DJI camera storage lists originals and exports panoramic video intact`() throws {
+        let root = try VolumeFixtures.makeRoot("dji-camera")
+        let destination = try VolumeFixtures.makeRoot("dji-export")
+        defer {
+            try? FileManager.default.removeItem(at: root)
+            try? FileManager.default.removeItem(at: destination)
+        }
+        let panoramicFilename = "DJI_20261114123611_0003_D.OSV"
+        let originals = ["DJI_20261114123456_0001_D.JPG", "DJI_20261114123507_0002_D.MP4", panoramicFilename]
+        let paths = originals.map { "DCIM/DJI_001/\($0)" }
+        try VolumeFixtures.populate(root, paths + [
+            "DCIM/DJI_001/DJI_20261114123507_0002_D.LRF",
+            "DCIM/DJI_001/DJI_20261114123611_0003_D.LRF",
+            "MISC/OW001.db",
+            "MISC/THM/DJI_001/DJI_20261114123507_0002_D.THM",
+            "MISC/THM/DJI_001/DJI_20261114123507_0002_D.SCR",
+            "MISC/THM/DJI_001/thumbnail.JPG",
+            "LOST+FOUND/stray.JPG",
+        ])
+
+        let source = try VolumeCaptureSource(root: root)
+        let items = try source.loadItems().sorted { $0.filename < $1.filename }
+
+        #expect(source.layout == .dcim)
+        #expect(items.map(\.filename) == originals)
+        #expect(items.map(\.kind) == [.image, .video, .video])
+        #expect(items.map(\.folderName) == ["DJI_001", "DJI_001", "DJI_001"])
+        let expectedURLs = paths.map { root.appendingPathComponent($0).resolvingSymlinksInPath() }
+        #expect(items.map { $0.fileURL?.resolvingSymlinksInPath() } == expectedURLs)
+
+        let panorama = try #require(items.first { $0.filename == panoramicFilename })
+        let originalURL = try #require(panorama.fileURL)
+        let result = try source.download(panorama, to: destination, skipExisting: false, cancelToken: nil, progress: nil)
+        #expect(result.url.lastPathComponent == panoramicFilename)
+        #expect(try Data(contentsOf: result.url) == Data(contentsOf: originalURL))
+    }
+
+    @Test
+    func `A DJI drone card lists RAW photos, clips, and panorama frames`() throws {
+        let root = try VolumeFixtures.makeRoot("dji-drone")
+        defer { try? FileManager.default.removeItem(at: root) }
+        try VolumeFixtures.populate(root, [
+            "DCIM/100MEDIA/DJI_0001.DNG",
+            "DCIM/100MEDIA/DJI_0002.MOV",
+            "DCIM/100MEDIA/DJI_0002.SRT",
+            "DCIM/PANORAMA/100_0003/DJI_0003.JPG",
+            "MISC/thumbnail.JPG",
+        ])
+
+        let source = try VolumeCaptureSource(root: root)
+        let items = try source.loadItems().sorted { $0.filename < $1.filename }
+
+        #expect(source.layout == .dcim)
+        #expect(items.map(\.filename) == ["DJI_0001.DNG", "DJI_0002.MOV", "DJI_0003.JPG"])
+        #expect(items.map(\.kind) == [.image, .video, .image])
+        #expect(items.map(\.isRawImage) == [true, false, false])
+        #expect(items.map(\.folderName) == ["100MEDIA", "100MEDIA", "100_0003"])
+    }
+
+    @Test
     func `Dates come from the filename first, then the file`() throws {
         let root = try VolumeFixtures.makeRoot("dates")
         defer { try? FileManager.default.removeItem(at: root) }

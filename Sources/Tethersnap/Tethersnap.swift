@@ -11,9 +11,10 @@ struct Tethersnap: AsyncParsableCommand {
         Sources are USB PTP devices and mounted drives. A Nintendo Switch or Switch 2 needs its \
         Copy-to-PC mode: System Settings → Data Management → Manage Screenshots and Videos → \
         Copy to PC via USB, from the console's BOTTOM USB-C port with a full-data cable (not the dock). \
-        A camera needs its PTP or MTP USB mode. Drives and memory cards (PS5, PS4, Switch SD, camera \
-        cards, anything with photos) appear as soon as they mount. 'tethersnap sources' lists what is \
-        attached; --source picks one and --folder opens any folder instead.
+        For USB cameras, choose PTP or MTP mode if available. For DJI cameras and drones, use USB \
+        file transfer or a memory card reader. DJI storage that mounts in Finder appears as a drive. \
+        'tethersnap sources' lists attached devices and mounted drives. Use --source to pick one or \
+        --folder to open a folder.
 
         Tethersnap is an independent project, not affiliated with or endorsed by Nintendo, Sony, or Valve.
         """,
@@ -453,12 +454,12 @@ struct FixDates: AsyncParsableCommand {
         commandName: "fixdates",
         abstract: "Set capture dates from the timestamps in filenames (EXIF, QuickTime, and Finder dates).",
         discussion: """
-        Consoles, phones, and screenshot tools put the shot time in the filename (20260830123456…, \
-        Game_20260830123456.jpg, Screenshot 2026-08-30 at 12.34.56.png). This stores it as the capture \
-        date: EXIF and XMP for JPEG, PNG, TIFF, and HEIC, the QuickTime creation date for MP4/MOV \
-        (the movie header and metadata box are patched in place, nothing is re-muxed or re-encoded), \
-        and the Finder created/modified dates for every matched file. RAW, WebP, GIF, BMP, WebM, AVI, MTS, \
-        and M2TS files get Finder dates only. A Sony clip's record (C0001M01.XML beside C0001.MP4, also \
+        Many consoles, cameras, phones, and screenshot tools put the shot time in the filename \
+        (Game_20260830123456.jpg, DJI_20260830123456_0001_D.MP4, Screenshot 2026-08-30 at 12.34.56.png). \
+        Finder creation and modification dates are set for every matched file. The date is also written \
+        to EXIF and XMP for JPEG, PNG, TIFF, and HEIC, and to QuickTime metadata for MP4, M4V, and MOV \
+        by patching the movie header and metadata box in place. RAW, WebP, GIF, BMP, WebM, AVI, MTS, \
+        M2TS, and OSV files get Finder dates only. A Sony clip's record (C0001M01.XML beside C0001.MP4, also \
         embedded in the clip) supplies the exact time with its zone, the camera make and model, and \
         the position when the camera had one, all embedded too; --no-clip-metadata ignores it. A date \
         already embedded in a file is kept unless --overwrite is given.

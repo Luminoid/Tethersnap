@@ -131,7 +131,7 @@ public struct CaptureItem: Identifiable, Sendable, Equatable {
     ]).union(rawExtensions)
 
     static let videoExtensions: Set<String> = [
-        "mp4", "mov", "m4v", "webm", "avi", "mts", "m2ts",
+        "mp4", "mov", "m4v", "webm", "avi", "mts", "m2ts", "osv",
     ]
 
     static func fileExtension(of filename: String) -> String {

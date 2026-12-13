@@ -30,6 +30,7 @@ Scaffolded with [Monolith](https://github.com/Luminoid/Monolith).
 | Nintendo Switch 2 | USB, in Copy to PC mode | Tested on firmware 22.5.0 and 23.0.1; captures group by game |
 | Nintendo Switch | USB, in Copy to PC mode (system software 11.0 or later) | Same protocol, recognized by its USB ID |
 | Cameras (DSLR, mirrorless) | USB, in the camera's PTP or MTP mode | Any still-image-class device. RAW files are listed, previewed, and exported untouched. In Image Capture, set the camera's "Connecting this camera opens" to "No application" so macOS does not hold it |
+| DJI cameras and drones | USB file transfer when the storage mounts in Finder, or a memory card in a reader | Reads folders such as `DCIM/DJI_001` and `DCIM/100MEDIA`. Exports JPEG, DNG, MP4, MOV, and panoramic OSV originals. Skips `.LRF` proxies and the `MISC` folder outside `DCIM` |
 | PS5, PS4 | A USB drive the console wrote to (`PS5/CREATE/…`, `PS4/SHARE/…`) | These consoles have no USB mode for a Mac. Captures group by game; WebM clips export as they are. The PS5 saves a 1920×1080 poster frame beside every clip (`<Game>_<stamp>.jpg` next to the `.mp4`); Tethersnap lists and exports it as a photo of its own |
 | Switch SD card | The card in a reader (`Nintendo/Album/…`) | Groups by date |
 | Camera cards | The card in a reader (`DCIM/…`, plus Sony's `PRIVATE/M4ROOT/CLIP` and AVCHD `STREAM` clip folders) | Groups by folder (`100CANON`, `CLIP`) |
@@ -40,6 +41,16 @@ iPhones and iPads expose a PTP interface too and appear in the sidebar; they are
 ## Usage
 
 On a Switch: **System Settings → Data Management → Manage Screenshots and Videos → Copy to PC via USB**, connected from the console's **bottom** USB-C port (not the dock) with a full-data cable. On a camera: choose its PTP or MTP USB mode.
+
+### DJI cameras and drones
+
+For Osmo Action, Pocket, Nano, and 360 cameras and DJI camera drones, connect with a USB data cable and accept the file-transfer prompt if it appears, or insert the device's memory card in a reader. For the Osmo Nano, attach the camera to the Vision Dock with the lens facing forward, connect the dock to the Mac, and select the storage to transfer from. The DJI drone guide also covers footage stored on DJI goggles. [DJI Osmo export guide](https://support.dji.com/help/content?customId=01700006849&lang=en&paperDocType=ARTICLE&re=HK&spaceId=17) · [DJI drone and goggles export guide](https://support.dji.com/help/content?customId=01700006743&spaceId=17)
+
+Select the mounted storage under **Drives** or run `tethersnap sources` to find its `--source` index. If you already copied the footage to your Mac, choose **File › Open Folder…** or pass the folder to `--folder`. Tethersnap copies OSV originals as recorded. For stitched playback and editing, open them in DJI Studio. [DJI Studio download](https://www.dji.com/downloads/softwares/dji-studio)
+
+Listing and byte-exact JPEG and MP4 exports were verified on Osmo Nano hardware. Automated tests cover the `DJI_001` and `100MEDIA` layouts and OSV export. Set the clock on your device before shooting so filenames with timestamps carry the correct capture time.
+
+### Steam Deck
 
 On a Steam Deck: the Deck has no USB mode for a Mac, and its microSD card is ext4, which macOS cannot read, so copy over Wi-Fi. Screenshots live in `~/.local/share/Steam/userdata/<account>/760/remote/<app id>/screenshots/`, one numeric app-ID folder per game with a `thumbnails` folder beside the files. The [Shotty](https://github.com/safijari/Shotty) plugin for [Decky Loader](https://github.com/SteamDeckHomebrew/decky-loader) (both independent projects; Decky is installed in Desktop mode, see its [installation guide](https://wiki.deckbrew.xyz/en/user-guide/install), and Shotty comes from Decky's [plugin store](https://wiki.deckbrew.xyz/en/user-guide/plugin-store)) hardlinks every screenshot into `~/Pictures/Screenshots/<Game>/`, named by game, which is the layout Tethersnap groups best. Two things to know about it: it starts with the screenshots taken after it was installed, so press its **Aggregate** button once to bring in the older ones (Quick Access menu, the **…** button, then the Decky plug icon at the bottom of the tab strip, then Shotty); and a hardlink survives deletion in Steam's Media view, so a screenshot deleted there stays in Shotty's folder until it is deleted there too (in Desktop mode, with Dolphin). Then: on the Deck, press the Steam button, choose **Power → Switch to Desktop**, and open **Konsole** from the application launcher (under System). Turn SSH on there, copy from the Mac, and turn it off again when done:
 
@@ -63,7 +74,7 @@ Finally pick **Return to Gaming Mode** on the desktop, and on the Mac choose **F
 
 Group by Folder then shows one group per game (with Steam's own folders, every file sits in a `screenshots` folder, so they all group together), and Fix Dates reads the `YYYYMMDDhhmmss_1` stamps. Game Recording clips are exported in Desktop mode (Library › View › Recordings & Screenshots › Share › Export Video File, into Videos by default) and copy the same way.
 
-CLI:
+### CLI
 
 ```bash
 swift run tethersnap sources                   # attached USB devices and mounted drives
@@ -74,12 +85,13 @@ swift run tethersnap pull --all --videos-only  # narrow by kind, like 'list'
 swift run tethersnap pull "Game/Game_20260830123456.jpg"   # names as 'list' prints them
 swift run tethersnap list --source 2           # a source by index or id from 'sources'
 swift run tethersnap list --folder ~/Deck      # any folder
+swift run tethersnap list --folder "/Volumes/DJI"  # substitute your mounted volume's name
 swift run tethersnap fixdates ~/Pictures/Tethersnap --dry-run
 ```
 
 Ctrl-C cancels a running `pull` or `fixdates` cleanly: the file in progress is removed, the summary still prints, and the command exits 130.
 
-App:
+### App
 
 ```bash
 make run-app             # builds .build/Tethersnap.app and opens it
@@ -89,7 +101,7 @@ The app lists every attached source in a sidebar (devices, drives, folders), ope
 
 ### Fix Dates from Filenames
 
-Consoles, phones, and screenshot tools put the shot time in the filename (`20260830123456…`, `Game_20260830123456.jpg`, `Screenshot 2026-08-30 at 12.34.56.png`), and many of those files carry no date inside, so Photos and the Finder sort them by the day they were copied. **File › Fix Dates from Filenames…** (⌘⇧D, the calendar toolbar button, or `tethersnap fixdates` on the command line) picks a folder, preset to the export folder, and stores that timestamp as the capture date: EXIF and XMP for JPEG, PNG, TIFF, and HEIC; the QuickTime creation date for MP4, M4V, and MOV, written by patching the movie header and metadata box in place, so nothing is re-encoded or re-muxed and every track stays; and the Finder created and modified dates for every matched file. RAW, WebP, GIF, BMP, WebM, AVI, MTS, and M2TS files get Finder dates only, their bytes are never rewritten. A capture date already embedded in a file (EXIF DateTimeOriginal or DateTimeDigitized, XMP CreateDate) is kept unless you choose **Overwrite existing dates**; a file that carries only a modification time, as the original Switch's JPEGs do, gets a capture date. Sony clips come with a record (`C0001M01.XML` beside `C0001.MP4`, and a copy inside the clip) holding the exact start time with its time zone, the camera make and model, and the position when the camera had a fix (its own GPS, or a linked phone); Fix Dates embeds those too, as the keys Photos and the Finder read, so Photos shows the camera and the map, unless you turn off **Use the camera's clip record** (`--no-clip-metadata`).
+Consoles, cameras, phones, and screenshot tools can put the shot time in the filename (`Game_20260830123456.jpg`, `DJI_20260830123456_0001_D.MP4`, `Screenshot 2026-08-30 at 12.34.56.png`). Without an embedded date, Photos and Finder may sort these files by the day they were copied. **File › Fix Dates from Filenames…** (⌘⇧D, the calendar toolbar button, or `tethersnap fixdates` on the command line) picks a folder, preset to the export folder, and sets the Finder creation and modification dates for every matched file. It also stores the date in EXIF and XMP for JPEG, PNG, TIFF, and HEIC. For MP4, M4V, and MOV, it patches the movie header and metadata box in place and preserves every track. RAW, WebP, GIF, BMP, WebM, AVI, MTS, M2TS, and OSV files get Finder dates only. A capture date already embedded in a file (EXIF DateTimeOriginal or DateTimeDigitized, XMP CreateDate) is kept unless you choose **Overwrite existing dates**. A file that carries only a modification time, as the original Switch's JPEGs do, gets a capture date. Sony clips come with a record (`C0001M01.XML` beside `C0001.MP4`, and a copy inside the clip) holding the exact start time with its time zone, the camera make and model, and the position when the camera had a fix (its own GPS, or a linked phone). Fix Dates embeds those too, as the keys Photos and the Finder read, so Photos shows the camera and the map, unless you turn off **Use the camera's clip record** (`--no-clip-metadata`).
 
 The UI and error messages are localized in English and Simplified Chinese (following the system language). Strings live in classic `.lproj/Localizable.strings` files because `swift build` copies `.xcstrings` catalogs without compiling them.
 

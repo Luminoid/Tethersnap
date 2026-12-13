@@ -2,10 +2,10 @@ import Foundation
 
 /// Recovers the local-time timestamp a capture filename carries.
 ///
-/// Consoles, phones, and desktop screenshot tools all stamp the shot time into the
-/// filename, so a file whose metadata was stripped (or never written) still tells
-/// when it was taken. Patterns are tried in order and the first match wins; nothing
-/// plausible yields nil.
+/// Consoles, cameras, phones, and desktop screenshot tools can stamp the shot time
+/// into the filename, so a file whose metadata was stripped (or never written) still
+/// tells when it was taken. Patterns are tried in order and the first match wins.
+/// If no plausible timestamp is found, parsing returns nil.
 public enum FilenameDate {
     /// Parses `filename`, interpreting the digits in `calendar`'s time zone
     /// (the zone is the only part of `calendar` used; the date is built with a
@@ -49,7 +49,8 @@ public enum FilenameDate {
     /// Fourteen compact digits, optionally split by `_`, optionally followed by three
     /// millisecond digits: PS4/PS5 `Astro's Playroom_20260830123456.jpg`, Steam
     /// `20260830123456_1.jpg`, Samsung `20260830_123456.jpg`, Android
-    /// `IMG_20260830_123456.jpg`, Pixel `PXL_20260830_123456789.jpg`.
+    /// `IMG_20260830_123456.jpg`, Pixel `PXL_20260830_123456789.jpg`, DJI
+    /// `DJI_20260830123456_0001_D.MP4`.
     /// Swift Regex has no lookbehind, so a run is bounded by `(?:^|\D)` and `(?!\d)`.
     private nonisolated(unsafe) static let compactPattern = /(?:^|\D)(\d{4})(\d{2})(\d{2})_?(\d{2})(\d{2})(\d{2})(?:\d{3})?(?!\d)/
 
