@@ -1,4 +1,5 @@
 import Foundation
+import IOUSBHost
 import Testing
 @testable import TethersnapKit
 
@@ -67,5 +68,71 @@ struct USBMTPTransportTests {
         #expect(!USBMTPTransport.isExclusiveAccess(ioReturn(0xE000_02C2))) // kIOReturnNotOpen
         #expect(!USBMTPTransport.isExclusiveAccess(ioReturn(0xE000_5000)))
         #expect(!USBMTPTransport.isExclusiveAccess(NSError(domain: NSCocoaErrorDomain, code: 0)))
+    }
+
+    @Test(arguments: [-536_870_199, Int(0xE000_02C9)])
+    func `An exclusive owner explains the Switch 2 interface init failure on macOS 27`(code: Int) throws {
+        var claim = USBMTPTransport.ClaimState(stage: "claiming interface 0")
+        let error = NSError(domain: IOUSBHostErrorDomain, code: code)
+        #expect(claim.nextInterfaceOptions(exclusiveOwner: nil) == [])
+
+        claim.record(error, exclusiveOwner: "ptpcamerad")
+        guard case let .deviceBusy(underlying) = claim.failure else {
+            Issue.record("Expected a busy device")
+            return
+        }
+        let cause = try #require(underlying) as NSError
+        #expect(cause.domain == IOUSBHostErrorDomain)
+        #expect(cause.code == code)
+        #expect(claim.failure.localizedDescription == KitStrings.localized("error.device_busy"))
+        #expect(TethersnapLog.describe(claim.failure).summary.contains("IOUSBHostErrorDomain \(code)"))
+        #expect(claim.nextInterfaceOptions(exclusiveOwner: "ptpcamerad") == .deviceSeize)
+
+        claim.record(error, exclusiveOwner: "ptpcamerad")
+        for _ in 0 ..< 50 {
+            #expect(claim.nextInterfaceOptions(exclusiveOwner: "ptpcamerad") == nil)
+        }
+        #expect(claim.nextInterfaceOptions(exclusiveOwner: nil) == [])
+        claim.record(error, exclusiveOwner: nil)
+        guard case .claimFailed = claim.failure else {
+            Issue.record("The last attempt had no owner")
+            return
+        }
+        #expect(claim.failure.localizedDescription.contains(KitStrings.localized("error.claim_retry_hint")))
+    }
+
+    @Test
+    func `Uncorroborated or unrelated failures keep their stage and never request a release`() {
+        let hostError = NSError(domain: IOUSBHostErrorDomain, code: -536_870_199)
+        let otherCode = NSError(domain: IOUSBHostErrorDomain, code: Int(0xE000_02C2))
+        let cases: [(NSError, String?)] = [(hostError, nil), (hostError, ""), (ioReturn(0xE000_02C9), "client"), (otherCode, "client")]
+        for (error, owner) in cases {
+            var claim = USBMTPTransport.ClaimState(stage: "opening the device")
+            claim.record(error, exclusiveOwner: owner)
+            #expect(claim.nextInterfaceOptions(exclusiveOwner: owner) == [])
+            guard case let .claimFailed(stage, underlying) = claim.failure else {
+                Issue.record("Expected an ordinary claim failure")
+                continue
+            }
+            #expect(stage == "opening the device")
+            #expect(underlying as NSError? === error)
+            #expect(claim.failure.localizedDescription.contains(KitStrings.localized("error.claim_retry_hint")) == (error === hostError))
+        }
+    }
+
+    @Test
+    func `An explicit exclusive error needs no owner hint and a vanished interface clears a pending request`() {
+        var claim = USBMTPTransport.ClaimState(stage: "claiming interface 0")
+        claim.record(ioReturn(0xE000_02C5))
+        guard case .deviceBusy = claim.failure else {
+            Issue.record("Explicit exclusive access should always report busy")
+            return
+        }
+        claim.record(nil)
+        #expect(claim.nextInterfaceOptions(exclusiveOwner: nil) == [])
+        guard case .claimFailed(_, nil) = claim.failure else {
+            Issue.record("Expected a missing interface")
+            return
+        }
     }
 }

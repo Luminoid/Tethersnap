@@ -46,6 +46,8 @@ iPhones and iPads expose a PTP interface too and appear in the sidebar; they are
 
 On a Switch: **System Settings → Data Management → Manage Screenshots and Videos → Copy to PC via USB**, connected from the console's **bottom** USB-C port (not the dock) with a full-data cable. On a camera: choose its PTP or MTP USB mode.
 
+If Tethersnap reports a busy USB device, quit Photos, Image Capture or any other app using the device with ⌘Q, then click **Retry** or rerun the CLI command. If the device stays busy, reconnect it and re-enter transfer mode. An already open Photos window can take the connection even when automatic launch is disabled.
+
 ### App
 
 The sidebar lists USB devices, external drives and remembered folders. The first available console or camera opens automatically when nothing is open. A newly mounted drive can also open when the app is idle. Use **File › Open Folder…** (⌘O) to browse a folder and ⌘R to refresh. Unplugging the active source closes it. Closing the window quits the app and releases the USB device.

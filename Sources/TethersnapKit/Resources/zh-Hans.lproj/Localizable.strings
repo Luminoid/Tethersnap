@@ -1,7 +1,8 @@
 /* MTPError 用户可见描述 */
 "error.device_not_found" = "未找到处于 USB 传输模式的主机或相机。如使用 Nintendo Switch 2，请使用主机底部的 USB-C 接口连接（不要通过底座），并在主机上选择 系统设置 → 数据管理 → 管理截图和视频 → 通过 USB 连接复制到电脑。如使用相机，请选择其 PTP 或 MTP 的 USB 模式。";
 "error.claim_failed" = "无法占用该 USB 设备（%@）。";
-"error.device_busy" = "该设备正被其他应用占用（图像捕捉、照片或某个后台助手）。请退出该应用，或在“图像捕捉”中将该设备的“连接此相机时打开”选项设为“无应用程序”，然后重新连接。";
+"error.claim_retry_hint" = "如果“照片”或“图像捕捉”已打开，请退出后重试。";
+"error.device_busy" = "其他应用正在使用此 USB 设备。请按 ⌘Q 退出“照片”、“图像捕捉”或其他正在使用该设备的应用，然后重试。如果设备仍被占用，请重新连接。";
 "error.underlying" = "底层错误：%@";
 "error.no_mtp_interface" = "该设备未提供带有批量输入/输出端点的接口（MTP 模式下不应如此）。";
 "error.transfer_failed" = "USB 传输失败：%@。请检查数据线，并确认设备仍处于传输模式。";

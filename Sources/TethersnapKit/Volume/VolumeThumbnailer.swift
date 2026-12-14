@@ -36,10 +36,15 @@ enum VolumeThumbnailer {
         return jpegData(image)
     }
 
-    /// One frame near the start of the clip. The asset and generator are
-    /// built inside the task (neither is Sendable); only JPEG bytes cross back.
-    static func jpegThumbnail(forVideoAt url: URL, timeout: TimeInterval = videoTimeout) -> Data? {
-        let result = Mutex<Data?>(nil)
+    private enum VideoThumbnailError: Error {
+        case webMFallbackFailed(Error, native: Error?)
+    }
+
+    /// Only the caller knows whether the fallback recovered a missing frame.
+    /// Keep diagnostics here so a late AVFoundation callback cannot log after a timeout.
+    static func jpegThumbnail(forVideoAt url: URL, timeout: TimeInterval = videoTimeout, fallback: () throws -> Data? = { nil }) -> Data? {
+        guard !Task.isCancelled else { return nil }
+        let result = Mutex<(jpeg: Data?, error: Error?)>((nil, nil))
         let done = DispatchSemaphore(value: 0)
         let task = Task.detached(priority: .utility) {
             defer { done.signal() }
@@ -49,35 +54,39 @@ enum VolumeThumbnailer {
             do {
                 let (image, _) = try await generator.image(at: videoFrameTime)
                 let jpeg = jpegData(image)
-                result.withLock { $0 = jpeg }
+                result.withLock { $0.jpeg = jpeg }
             } catch {
-                TethersnapLog.debug(.volume, "no video thumbnail", private: url.path, error: error)
+                result.withLock { $0.error = error }
             }
         }
-        if done.wait(timeout: .now() + timeout) == .timedOut {
-            task.cancel()
-            TethersnapLog.warning(.volume, "video thumbnail timed out", private: url.path)
+        let timedOut = done.wait(timeout: .now() + timeout) == .timedOut
+        if timedOut { task.cancel() }
+        guard !Task.isCancelled else { return nil }
+        let native = result.withLock { $0 }
+        if !timedOut, let jpeg = native.jpeg { return jpeg }
+
+        var failure = timedOut ? nil : native.error
+        do {
+            if let jpeg = try fallback() { return jpeg }
+        } catch is CancellationError {
             return nil
+        } catch {
+            failure = VideoThumbnailError.webMFallbackFailed(error, native: failure)
         }
-        return result.withLock { $0 }
+        guard !Task.isCancelled else { return nil }
+        TethersnapLog.log(timedOut ? .warning : .debug, .volume, timedOut ? "video thumbnail timed out" : "no video thumbnail", private: url.path, error: failure)
+        return nil
     }
 
     /// Read just the first frame so even sub-second clips have a thumbnail.
     /// No temporary files, conversion, or ffprobe installation needed.
-    static func webMThumbnail(at url: URL, ffmpeg: URL? = WebMTools.executable("ffmpeg"), timeout: Duration = .seconds(3)) -> Data? {
-        guard let ffmpeg, !Task.isCancelled else { return nil }
+    static func webMThumbnail(at url: URL, ffmpeg: URL? = WebMTools.executable("ffmpeg"), timeout: Duration = .seconds(3)) throws -> Data? {
+        guard let ffmpeg else { return nil }
         let scale = "scale='min(iw,\(maxPixelSize))':'min(ih,\(maxPixelSize))':force_original_aspect_ratio=decrease"
         let arguments = ["-nostdin", "-v", "error"] + WebMTools.inputOptions
             + ["-i", url.path, "-map", "0:v:0", "-frames:v", "1", "-vf", scale, "-c:v", "mjpeg", "-q:v", "4", "-f", "image2pipe", "pipe:1"]
-        do {
-            let jpeg = try WebMTools.run(ffmpeg, arguments: arguments, job: .thumbnail(deadline: .now + timeout))
-            return jpeg.isEmpty ? nil : jpeg
-        } catch is CancellationError {
-            return nil
-        } catch {
-            TethersnapLog.debug(.volume, "no WebM thumbnail", private: url.path, error: error)
-            return nil
-        }
+        let jpeg = try WebMTools.run(ffmpeg, arguments: arguments, job: .thumbnail(deadline: .now + timeout))
+        return jpeg.isEmpty ? nil : jpeg
     }
 
     /// Encode through an opaque redraw: ImageIO thumbnails are premultiplied

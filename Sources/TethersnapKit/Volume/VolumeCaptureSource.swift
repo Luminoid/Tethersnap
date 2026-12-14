@@ -94,8 +94,9 @@ public final class VolumeCaptureSource: CaptureSource {
         let data: Data? = switch item.kind {
         case .image: VolumeThumbnailer.jpegThumbnail(forImageAt: url)
         case .video:
-            VolumeThumbnailer.jpegThumbnail(forVideoAt: url)
-                ?? (item.isLocalWebM ? VolumeThumbnailer.webMThumbnail(at: url) : nil)
+            VolumeThumbnailer.jpegThumbnail(forVideoAt: url) {
+                item.isLocalWebM ? try VolumeThumbnailer.webMThumbnail(at: url) : nil
+            }
         }
         return data.map { ThumbnailPayload(data: $0, isComplete: true) }
     }

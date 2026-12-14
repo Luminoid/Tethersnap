@@ -291,9 +291,14 @@ struct VolumeCaptureSourceTests {
 
         let source = try VolumeCaptureSource(root: root)
         let item = try #require(try source.loadItems().first)
-        let payload = try #require(try source.thumbnailPayload(for: item))
+        var thumbnail: ThumbnailPayload?
+        let logs = try Self.thumbnailLogs {
+            thumbnail = try source.thumbnailPayload(for: item)
+        }
+        let payload = try #require(thumbnail)
         let image = try #require(CGImageSourceCreateWithData(payload.data as CFData, nil).flatMap { CGImageSourceCreateImageAtIndex($0, 0, nil) })
 
+        #expect(logs.isEmpty)
         #expect(payload.isComplete)
         #expect(payload.data.starts(with: [0xFF, 0xD8]))
         #expect(image.height == VolumeThumbnailer.maxPixelSize)
@@ -303,10 +308,46 @@ struct VolumeCaptureSourceTests {
     }
 
     @Test
-    func `A missing tool or expired deadline leaves a WebM placeholder`() {
+    func `Recovered and cancelled video thumbnails produce no failure log`() {
         let url = URL(fileURLWithPath: "/missing.webm")
-        #expect(VolumeThumbnailer.webMThumbnail(at: url, ffmpeg: nil) == nil)
-        #expect(VolumeThumbnailer.webMThumbnail(at: url, ffmpeg: URL(fileURLWithPath: "/usr/bin/true"), timeout: .zero) == nil)
+        let fallbackFrame = Data([0xFF, 0xD8])
+        let logs = Self.thumbnailLogs {
+            let recovered = VolumeThumbnailer.jpegThumbnail(forVideoAt: url) { fallbackFrame }
+            let afterTimeout = VolumeThumbnailer.jpegThumbnail(forVideoAt: url, timeout: 0) { fallbackFrame }
+            let cancelled = VolumeThumbnailer.jpegThumbnail(forVideoAt: url) { throw CancellationError() }
+            #expect(recovered == fallbackFrame)
+            #expect(afterTimeout == fallbackFrame)
+            #expect(cancelled == nil)
+        }
+        #expect(logs.isEmpty)
+    }
+
+    @Test
+    func `A missing tool or expired deadline leaves a placeholder and logs the failure once`() throws {
+        let url = URL(fileURLWithPath: "/missing.webm")
+        for tool in [nil, URL(fileURLWithPath: "/usr/bin/true")] {
+            let logs = Self.thumbnailLogs {
+                let jpeg = VolumeThumbnailer.jpegThumbnail(forVideoAt: url) {
+                    try VolumeThumbnailer.webMThumbnail(at: url, ffmpeg: tool, timeout: .zero)
+                }
+                #expect(jpeg == nil)
+            }
+            try #require(logs.count == 1)
+            let entry = try #require(logs.first)
+            #expect(entry.level == .debug)
+            #expect(entry.message.contains("no video thumbnail"))
+            #expect(entry.message.contains("timedOut") == (tool != nil))
+            #expect(!entry.message.contains(url.lastPathComponent))
+            #expect(entry.privateDetail?.contains(url.path) == true)
+        }
+    }
+
+    private static func thumbnailLogs(_ body: () throws -> Void) rethrows -> [TethersnapLogEntry] {
+        let entries = OSAllocatedUnfairLock<[TethersnapLogEntry]>(initialState: [])
+        try TethersnapLog.withScopedConfiguration(minimumLevel: .debug, handler: { entry in
+            entries.withLock { $0.append(entry) }
+        }, body)
+        return entries.withLock { $0 }
     }
 
     private static func writePNG(width: Int, height: Int, to url: URL) throws {

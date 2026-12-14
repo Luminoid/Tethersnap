@@ -35,10 +35,10 @@ extension MTPError: LocalizedError {
             Self.localized("error.device_not_found")
         case let .claimFailed(stage, underlying):
             String(format: Self.localized("error.claim_failed"), stage)
+                + (underlying.map(USBMTPTransport.isHostInternalError) == true ? " " + Self.localized("error.claim_retry_hint") : "")
                 + (underlying.map { " " + String(format: Self.localized("error.underlying"), $0.localizedDescription) } ?? "")
-        case let .deviceBusy(underlying):
+        case .deviceBusy:
             Self.localized("error.device_busy")
-                + (underlying.map { " " + String(format: Self.localized("error.underlying"), $0.localizedDescription) } ?? "")
         case .noMTPInterface:
             Self.localized("error.no_mtp_interface")
         case let .transferFailed(underlying):

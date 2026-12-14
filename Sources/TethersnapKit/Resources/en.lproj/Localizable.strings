@@ -1,7 +1,8 @@
 /* MTPError user-facing descriptions */
 "error.device_not_found" = "No console or camera in USB-transfer mode was found. For a Nintendo Switch 2, connect the BOTTOM USB-C port (not the dock) and choose System Settings → Data Management → Manage Screenshots and Videos → Copy to PC via USB. For a camera, select its PTP or MTP USB mode.";
 "error.claim_failed" = "Could not claim the USB device (%@).";
-"error.device_busy" = "Another app holds the device (Image Capture, Photos, or a background helper). Quit it, or in Image Capture set the device's \"Connecting this camera opens\" option to \"No application\", then reconnect.";
+"error.claim_retry_hint" = "If Photos or Image Capture is open, quit it and try again.";
+"error.device_busy" = "Another app is using this USB device. Quit Photos, Image Capture or any other app using the device (⌘Q), then try again. If the device is still busy, reconnect it.";
 "error.underlying" = "Underlying error: %@";
 "error.no_mtp_interface" = "The device exposes no interface with bulk in/out endpoints (unexpected for MTP mode).";
 "error.transfer_failed" = "USB transfer failed: %@. Check the cable and that the device is still in transfer mode.";

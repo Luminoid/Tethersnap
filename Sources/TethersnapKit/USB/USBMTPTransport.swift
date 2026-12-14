@@ -147,7 +147,7 @@ public final class USBMTPTransport: MTPTransport {
         defer { IOObjectRelease(service) }
 
         do {
-            device = try Self.openDevice(service, deviceID: deviceID)
+            device = try Self.openDevice(service)
         } catch {
             TethersnapLog.error(.usb, "opening \(deviceID.name) failed", error: error)
             throw error
@@ -174,11 +174,12 @@ public final class USBMTPTransport: MTPTransport {
                 candidate.bulkInAddress, candidate.bulkOutAddress
             ))
         } catch {
-            // Log the stage and the IOUSBHost error directly: an error summary does not
-            // reach inside claimFailed's payload, and the IOReturn code is the useful part.
-            if case let MTPError.claimFailed(stage, underlying) = error {
+            switch error {
+            case let MTPError.claimFailed(stage, underlying):
                 TethersnapLog.error(.usb, "claim failed for \(deviceID.name) (stage: \(stage))", error: underlying)
-            } else {
+            case let MTPError.deviceBusy(underlying):
+                TethersnapLog.error(.usb, "USB interface still busy for \(deviceID.name)", error: underlying)
+            default:
                 TethersnapLog.error(.usb, "claim failed for \(deviceID.name)", error: error)
             }
             claimedInterface?.destroy()
@@ -407,24 +408,59 @@ public final class USBMTPTransport: MTPTransport {
     /// behalf of Image Capture or Photos) may let go within a few seconds.
     private static let claimDeadline: TimeInterval = 5
 
+    /// Keep evidence local to a single claim. On macOS 27 IOUSBHost can wrap
+    /// an exclusive-open failure as kIOReturnInternalError. Only the exact
+    /// service that failed to open can corroborate that ambiguous code.
+    struct ClaimState {
+        private let stage: String
+        private var requestedRelease = false
+        private(set) var failure: MTPError
+
+        init(stage: String) {
+            self.stage = stage
+            failure = .claimFailed(stage, underlying: nil)
+        }
+
+        mutating func record(_ error: Error?, exclusiveOwner: @autoclosure () -> String? = nil) {
+            guard let error else {
+                failure = .claimFailed(stage, underlying: nil)
+                return
+            }
+            if isExclusiveAccess(error) || (isHostInternalError(error) && exclusiveOwner()?.isEmpty == false) {
+                failure = .deviceBusy(underlying: error)
+            } else {
+                failure = .claimFailed(stage, underlying: error)
+            }
+        }
+
+        /// Ask once for a voluntary release. While the interface still has
+        /// an exclusive owner, poll the registry instead of flooding the
+        /// kernel log with failed opens. A missing hint permits a normal retry.
+        mutating func nextInterfaceOptions(exclusiveOwner: @autoclosure () -> String?) -> IOUSBHostObjectInitOptions? {
+            guard case .deviceBusy = failure else { return [] }
+            if !requestedRelease {
+                requestedRelease = true
+                return .deviceSeize
+            }
+            return exclusiveOwner()?.isEmpty == false ? nil : []
+        }
+    }
+
     /// Open the device service, retrying while another client holds
     /// exclusive access; past the deadline that becomes `deviceBusy`.
-    private static func openDevice(_ service: io_service_t, deviceID: DeviceID) throws -> IOUSBHostDevice {
+    private static func openDevice(_ service: io_service_t) throws -> IOUSBHostDevice {
         let deadline = Date().addingTimeInterval(claimDeadline)
-        var lastError: Error?
+        var claim = ClaimState(stage: "opening the device")
         repeat {
             do {
                 return try IOUSBHostDevice(__ioService: service, options: [], queue: nil, interestHandler: nil)
             } catch {
-                lastError = error
-                guard isExclusiveAccess(error) else { break }
+                claim.record(error, exclusiveOwner: registryString(service, RegistryKey.exclusiveOwner))
+                guard case .deviceBusy = claim.failure else { break }
             }
             Thread.sleep(forTimeInterval: 0.25)
         } while Date() < deadline
-        if let lastError, isExclusiveAccess(lastError) {
-            throw MTPError.deviceBusy(underlying: lastError)
-        }
-        throw MTPError.claimFailed("opening the device (is another MTP app running?)", underlying: lastError)
+        throw claim.failure
     }
 
     /// Claim the candidate interface among the opened device's own children
@@ -432,24 +468,28 @@ public final class USBMTPTransport: MTPTransport {
     /// ambiguous), polling until the deadline.
     private static func claimInterface(on device: IOUSBHostDevice, candidate: InterfaceSummary) throws -> IOUSBHostInterface {
         let deadline = Date().addingTimeInterval(claimDeadline)
-        var lastError: Error?
+        var claim = ClaimState(stage: "claiming interface \(candidate.interfaceNumber)")
         repeat {
             if let service = interfaceService(of: device, interfaceNumber: candidate.interfaceNumber) {
                 // The child iterator handed back a +1 reference; release it on
                 // every path, or a 5 s busy wait leaks fifty port rights.
                 defer { IOObjectRelease(service) }
-                do {
-                    return try IOUSBHostInterface(__ioService: service, options: [], queue: nil, interestHandler: nil)
-                } catch {
-                    lastError = error
+                if let options = claim.nextInterfaceOptions(exclusiveOwner: registryString(service, RegistryKey.exclusiveOwner)) {
+                    if options.contains(.deviceSeize) {
+                        TethersnapLog.notice(.usb, "requesting release of busy USB interface \(candidate.interfaceNumber)")
+                    }
+                    do {
+                        return try IOUSBHostInterface(__ioService: service, options: options, queue: nil, interestHandler: nil)
+                    } catch {
+                        claim.record(error, exclusiveOwner: registryString(service, RegistryKey.exclusiveOwner))
+                    }
                 }
+            } else {
+                claim.record(nil)
             }
             Thread.sleep(forTimeInterval: 0.1)
         } while Date() < deadline
-        if let lastError, isExclusiveAccess(lastError) {
-            throw MTPError.deviceBusy(underlying: lastError)
-        }
-        throw MTPError.claimFailed("claiming interface \(candidate.interfaceNumber)", underlying: lastError)
+        throw claim.failure
     }
 
     /// The device's child `IOUSBHostInterface` with `bInterfaceNumber ==
@@ -475,6 +515,11 @@ public final class USBMTPTransport: MTPTransport {
         Int32(truncatingIfNeeded: (error as NSError).code) == Int32(bitPattern: 0xE000_02C5)
     }
 
+    static func isHostInternalError(_ error: Error) -> Bool {
+        let nsError = error as NSError
+        return nsError.domain == IOUSBHostErrorDomain && UInt32(truncatingIfNeeded: nsError.code) == 0xE000_02C9
+    }
+
     // MARK: - IO registry
 
     /// Registry property names (IOUSBHostFamilyDefinitions.h; the string
@@ -484,6 +529,8 @@ public final class USBMTPTransport: MTPTransport {
         static let productID = "idProduct"
         static let locationID = "locationID"
         static let interfaceNumber = "bInterfaceNumber"
+        /// Optional IOUSBHostFamily hint. Never persist or log the owner.
+        static let exclusiveOwner = "UsbExclusiveOwner"
         static let productString = "kUSBProductString"
         static let vendorString = "kUSBVendorString"
         static let serialNumberString = "kUSBSerialNumberString"
