@@ -26,7 +26,7 @@ public final class VolumeCaptureSource: CaptureSource {
         self.descriptor = descriptor ?? .folder(root)
         self.layout = layout ?? VolumeLayout.detect(root: root)
         self.itemLimit = itemLimit
-        TethersnapLog.notice(.volume, "opened \(self.descriptor.kind.rawValue) \(self.descriptor.name) (layout \(self.layout.rawValue))", private: root.path)
+        TethersnapLog.notice(.volume, "opened \(self.descriptor.logName) (layout \(self.layout.rawValue))", private: root.path)
     }
 
     public var isValid: Bool {
@@ -87,13 +87,15 @@ public final class VolumeCaptureSource: CaptureSource {
         return items.resolvingFilenameCollisions()
     }
 
-    /// Images are downsampled through ImageIO (RAW included); videos get a
-    /// frame through AVFoundation, nil for containers it cannot read (WebM).
+    /// Images use ImageIO (RAW included). Videos use AVFoundation first,
+    /// then optional FFmpeg for local WebM clips without a native frame.
     public func thumbnailPayload(for item: CaptureItem) throws -> ThumbnailPayload? {
         let url = try Self.fileURL(of: item)
         let data: Data? = switch item.kind {
         case .image: VolumeThumbnailer.jpegThumbnail(forImageAt: url)
-        case .video: VolumeThumbnailer.jpegThumbnail(forVideoAt: url)
+        case .video:
+            VolumeThumbnailer.jpegThumbnail(forVideoAt: url)
+                ?? (item.isLocalWebM ? VolumeThumbnailer.webMThumbnail(at: url) : nil)
         }
         return data.map { ThumbnailPayload(data: $0, isComplete: true) }
     }
@@ -106,7 +108,7 @@ public final class VolumeCaptureSource: CaptureSource {
         do {
             return try Data(contentsOf: url)
         } catch {
-            TethersnapLog.error(.volume, "could not read \(item.filename)", private: url.path, error: error)
+            TethersnapLog.error(.volume, "could not read the capture", private: url.path, error: error)
             throw CaptureSourceError.unreadableFile(url, underlying: error)
         }
     }

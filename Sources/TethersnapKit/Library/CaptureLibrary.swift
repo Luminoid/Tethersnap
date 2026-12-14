@@ -29,12 +29,16 @@ public final class CaptureLibrary {
     /// empty card slot). A transport failure is fatal: a truncated list must
     /// never pass for a complete one.
     public func loadItems() throws -> [CaptureItem] {
+        try loadItems(limit: Self.itemLimit)
+    }
+
+    func loadItems(limit: Int) throws -> [CaptureItem] {
         let storageIDs = try session.storageIDs()
         if storageIDs.isEmpty {
             TethersnapLog.warning(.library, "responder reports zero storages; it may not be ready yet")
         }
         var items: [CaptureItem] = []
-        var budget = Self.itemLimit
+        var budget = limit
         for storageID in storageIDs {
             // Low 16 bits zero: a physical store with no logical store (PIMA 15740 §5.4).
             guard storageID & 0xFFFF != 0 else {
@@ -63,7 +67,7 @@ public final class CaptureLibrary {
             }
         }
         if budget == 0 {
-            TethersnapLog.notice(.library, "stopped enumerating at \(Self.itemLimit) captures")
+            TethersnapLog.notice(.library, "stopped enumerating at \(limit) captures")
         }
         TethersnapLog.notice(.library, "enumerated \(items.count) captures across \(storageIDs.count) storage(s)")
         return items.resolvingFilenameCollisions()
@@ -73,7 +77,7 @@ public final class CaptureLibrary {
     /// included, so a capture's folder is the association its `parentObject`
     /// names (DCIM → 100CANON → IMG_0001.JPG groups under "100CANON").
     private func flatItems(handles: [UInt32], storageID: UInt32, budget: inout Int) throws -> [CaptureItem] {
-        var captures: [(handle: UInt32, info: PTPObjectInfo)] = []
+        var captures: [MediaObject] = []
         var associations: [UInt32: String] = [:]
         for (index, handle) in handles.enumerated() {
             guard budget > 0 else { break }
@@ -83,13 +87,13 @@ public final class CaptureLibrary {
             guard let info = try tolerantObjectInfo(for: handle) else { continue }
             if info.isAssociation {
                 associations[handle] = info.filename
-            } else {
-                captures.append((handle, info))
+            } else if let capture = MediaObject(handle: handle, info: info) {
+                captures.append(capture)
                 budget -= 1
             }
         }
-        return captures.compactMap { capture in
-            Self.captureItem(handle: capture.handle, info: capture.info, folderName: associations[capture.info.parentObject])
+        return captures.map { capture in
+            capture.item(folderName: associations[capture.info.parentObject])
         }
     }
 
@@ -100,7 +104,7 @@ public final class CaptureLibrary {
     private func tolerantObjectInfo(for handle: UInt32) throws -> PTPObjectInfo? {
         do {
             return try session.objectInfo(for: handle)
-        } catch let MTPError.malformedData(detail) {
+        } catch let MTPError.malformedData(detail) where session.isValid {
             TethersnapLog.warning(.library, "skipping object 0x\(String(format: "%08X", handle)): malformed ObjectInfo (\(detail))")
         } catch let MTPError.deviceResponse(code) {
             TethersnapLog.warning(.library, "skipping object 0x\(String(format: "%08X", handle)): response \(code)")
@@ -136,28 +140,43 @@ public final class CaptureLibrary {
                     // the whole storage.
                     TethersnapLog.warning(.library, "skipping folder 0x\(String(format: "%08X", handle)): response \(code)", private: info.filename)
                 }
-            } else if let item = Self.captureItem(handle: handle, info: info, folderName: folderName) {
-                items.append(item)
+            } else if let capture = MediaObject(handle: handle, info: info) {
+                items.append(capture.item(folderName: folderName))
                 budget -= 1
             }
         }
         return items
     }
 
-    private static func captureItem(handle: UInt32, info: PTPObjectInfo, folderName: String?) -> CaptureItem? {
-        guard !info.isAssociation else { return nil }
-        let filename = usableFilename(info.filename, handle: handle, objectFormat: info.objectFormat)
-        guard let kind = CaptureItem.kind(forFilename: filename, objectFormat: info.objectFormat) else { return nil }
-        return CaptureItem(
-            handle: handle,
-            storageID: info.storageID,
-            filename: filename,
-            kind: kind,
-            sizeInBytes: Int64(info.compressedSize),
-            thumbSizeInBytes: Int64(info.thumbCompressedSize),
-            date: info.bestDate,
-            folderName: folderName
-        )
+    /// Classify before spending either walk's capture budget. On the flat
+    /// path the parent association may arrive after the media object.
+    private struct MediaObject {
+        let handle: UInt32
+        let info: PTPObjectInfo
+        let filename: String
+        let kind: CaptureItem.Kind
+
+        init?(handle: UInt32, info: PTPObjectInfo) {
+            let filename = CaptureLibrary.usableFilename(info.filename, handle: handle, objectFormat: info.objectFormat)
+            guard let kind = CaptureItem.kind(forFilename: filename, objectFormat: info.objectFormat) else { return nil }
+            self.handle = handle
+            self.info = info
+            self.filename = filename
+            self.kind = kind
+        }
+
+        func item(folderName: String?) -> CaptureItem {
+            CaptureItem(
+                handle: handle,
+                storageID: info.storageID,
+                filename: filename,
+                kind: kind,
+                sizeInBytes: Int64(info.compressedSize),
+                thumbSizeInBytes: Int64(info.thumbCompressedSize),
+                date: info.bestDate,
+                folderName: folderName
+            )
+        }
     }
 
     /// A responder may report an empty or degenerate filename ("", "..", a

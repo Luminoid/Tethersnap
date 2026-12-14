@@ -49,7 +49,7 @@ struct PreviewSheet: View {
             }
         }
         .padding(Layout.spacingLarge)
-        .task(id: attempt) { await load() }
+        .task(id: [attempt, model.thumbnailGeneration]) { await load() }
     }
 
     private var videoContent: some View {
@@ -100,7 +100,9 @@ struct PreviewSheet: View {
         guard item.kind == .image else { return }
         state = .loading
         do {
-            state = try await .loaded(model.fullImage(for: item))
+            let image = try await model.fullImage(for: item)
+            try Task.checkCancellation()
+            state = .loaded(image)
         } catch is CancellationError {
             // Sheet dismissed mid-load; nothing to show.
         } catch {

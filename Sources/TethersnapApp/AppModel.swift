@@ -73,6 +73,10 @@ final class AppModel {
     private(set) var selectionAnchor: CaptureItem.ID?
     var filter: Filter = .all { didSet { updateFilteredItems() } }
     var sortOrder: SortOrder = .newestFirst { didSet { updateFilteredItems() } }
+    var fillThumbnails = AppPreferences.fillThumbnails() {
+        didSet { AppPreferences.saveFillThumbnails(fillThumbnails) }
+    }
+
     var viewMode: ViewMode = AppPreferences.viewMode {
         didSet {
             AppPreferences.saveViewMode(viewMode)
@@ -97,10 +101,10 @@ final class AppModel {
     var dateFixSummary: ExportSummary?
     /// The folder the date-fix sheet is about to run on.
     var dateFixFolder: URL?
-    /// Bumped when a blocked thumbnail context ends (an export finishes) so
-    /// visible cells re-request thumbnails they were refused.
+    /// Requests are renewed on source changes, refresh and export completion.
     var thumbnailGeneration = 0
-    let service = SourceService()
+    let service: SourceService
+    private let decodeImage: @MainActor (Data, Int) async -> NSImage?
     var exportTask: Task<Void, Never>?
     var exportProgressTask: Task<Void, Never>?
     var dateFixTask: Task<Void, Never>?
@@ -129,7 +133,7 @@ final class AppModel {
     private var memoryPressureSource: DispatchSourceMemoryPressure?
     /// Bumped by every open and close; an actor result carrying an older
     /// generation belongs to a superseded open and is dropped.
-    private var openGeneration = 0
+    private(set) var openGeneration = 0
     /// Single-flight guard for `recoverIfSessionDied`: every thumbnail task
     /// that fails on a dead session calls it, and one reopen is enough.
     private var isRecovering = false
@@ -142,6 +146,12 @@ final class AppModel {
         let build = info?["CFBundleVersion"] as? String ?? "dev"
         let os = ProcessInfo.processInfo.operatingSystemVersion
         return "Tethersnap \(version) (\(build)), macOS \(os.majorVersion).\(os.minorVersion).\(os.patchVersion)"
+    }
+
+    init(service: SourceService = SourceService(),
+         decodeImage: @escaping @MainActor (Data, Int) async -> NSImage? = { await Thumbnailer.downsample($0, maxPixel: $1) }) {
+        self.service = service
+        self.decodeImage = decodeImage
     }
 
     // MARK: - Derived state
@@ -223,27 +233,40 @@ final class AppModel {
     /// as a safety net in case a notification is missed.
     func start() {
         guard pollTask == nil else { return }
-        // Every run leaves a full debug trace on disk (previous run kept), so
-        // bug reports never depend on having had `log stream` running. A
-        // failure is already logged; the status bar says so without blocking.
-        // The version header goes first so it opens every run's file.
-        let logURL: URL?
-        do {
-            logURL = try TethersnapLog.enableFileLogging()
-        } catch {
-            logURL = nil
-            logFileFailure = error.localizedDescription
-        }
-        TethersnapLog.notice(.app, "\(Self.versionHeader), watching for sources")
-        if let logURL {
-            TethersnapLog.info(.app, "file log enabled", private: logURL.path)
-        }
-        // Stored paths only; whether they exist is probed off main below. A
-        // remembered folder on an unmounted share would otherwise hold the
-        // first frame for the mount timeout.
+        // Load preferences before a user action can race startup. Availability
+        // checks for paths on unmounted shares run off main in startDiscovery.
         rememberedExportFolder = AppPreferences.rememberedExportFolder
         openedFolders = AppPreferences.openedFolders
         rebuildSources()
+        let header = Self.versionHeader
+        pollTask = Task { [weak self] in
+            let failure = await Self.prepareLog(header: header)
+            guard !Task.isCancelled else { return }
+            self?.logFileFailure = failure
+            self?.startDiscovery()
+            while !Task.isCancelled {
+                guard let self else { return }
+                await refreshSources(trigger: .poll)
+                try? await Task.sleep(for: .seconds(5))
+            }
+        }
+    }
+
+    /// Rotate the file off main, before the first watcher or poll can log.
+    @concurrent
+    private nonisolated static func prepareLog(header: String) async -> String? {
+        do {
+            let url = try TethersnapLog.enableFileLogging()
+            TethersnapLog.notice(.app, "\(header), watching for sources")
+            TethersnapLog.info(.app, "file log enabled", private: url.path)
+            return nil
+        } catch {
+            TethersnapLog.notice(.app, "\(header), watching for sources")
+            return error.localizedDescription
+        }
+    }
+
+    private func startDiscovery() {
         volumeWatcher = VolumeWatcher { [weak self] event in
             Task { @MainActor [weak self] in
                 self?.enqueueSourceEvent(.volume(event))
@@ -269,13 +292,6 @@ final class AppModel {
                 }
             }
             await finishStartup(usbWatcher: watcher, probed: probed, existing: existing, remembered: remembered)
-        }
-        pollTask = Task { [weak self] in
-            while !Task.isCancelled {
-                guard let self else { return }
-                await refreshSources(trigger: .poll)
-                try? await Task.sleep(for: .seconds(5))
-            }
         }
     }
 
@@ -462,7 +478,7 @@ final class AppModel {
         phase = .opening
         resetSourceState()
         do {
-            let opened = try await service.open(descriptor)
+            let opened = try await service.open(descriptor, generation: generation)
             guard generation == openGeneration else {
                 TethersnapLog.info(.app, "dropping the result of a superseded open of \(descriptor.logName)", private: descriptor.logDetail)
                 return
@@ -479,7 +495,6 @@ final class AppModel {
                 TethersnapLog.info(.app, "dropping the failure of a superseded open of \(descriptor.logName)", private: descriptor.logDetail)
                 return
             }
-            await service.close()
             TethersnapLog.error(.app, "open failed for \(descriptor.logName)", private: descriptor.logDetail, error: error)
             phase = .failed(error.localizedDescription)
         }
@@ -516,12 +531,23 @@ final class AppModel {
 
     func refresh() async {
         guard phase == .ready, !isExporting else { return }
+        let generation = openGeneration
         do {
-            items = try await service.reloadItems()
+            let reloaded = try await service.reloadItems(generation: generation)
+            // The actor has already installed this listing. A different UI
+            // action can cancel the task while keeping the same source open.
+            guard generation == openGeneration else { return }
+            // A path can now hold different bytes, even with the same size and date.
+            clearThumbnailCache()
+            thumbnailGeneration += 1
+            items = reloaded
         } catch {
+            guard generation == openGeneration else { return }
             // Losing the grid silently looks like a wipe; explain and offer Retry.
             TethersnapLog.error(.app, "refresh failed", error: error)
-            await service.close()
+            await service.close(through: generation)
+            guard generation == openGeneration else { return }
+            resetSourceState()
             phase = .failed(error.localizedDescription)
         }
     }
@@ -534,6 +560,7 @@ final class AppModel {
         selection = []
         selectionAnchor = nil
         clearThumbnailCache()
+        thumbnailGeneration += 1
         previewItem = nil
         quickLookURL = nil
         exportSummary = nil
@@ -549,7 +576,7 @@ final class AppModel {
         activeSource = nil
         phase = .noSource
         TethersnapLog.notice(.app, "no source open")
-        await service.close(detached: detached)
+        await service.close(through: openGeneration, detached: detached)
     }
 
     /// Reopen when a swallowed-looking failure actually killed a PTP session
@@ -560,10 +587,10 @@ final class AppModel {
         guard !isRecovering, phase == .ready, let activeSource, activeSource.kind.isUSB else { return }
         isRecovering = true
         defer { isRecovering = false }
-        let sourceID = activeSource.id
+        let generation = openGeneration
         guard await !service.isValid() else { return }
         // Re-checked after the await: the user may have switched sources meanwhile.
-        guard phase == .ready, self.activeSource?.id == sourceID else { return }
+        guard phase == .ready, generation == openGeneration else { return }
         TethersnapLog.warning(.app, "session invalidated; reopening \(activeSource.logName)")
         await open(activeSource)
     }
@@ -662,11 +689,17 @@ final class AppModel {
         selectionAnchor = id
     }
 
-    /// Preview the current selection anchor (Space, Return, ⌘Y).
+    /// The range anchor may still be useful after deselection. Only preview
+    /// it while selected, otherwise follow the visible selection order.
+    var previewTarget: CaptureItem? {
+        if let selectionAnchor, selection.contains(selectionAnchor) {
+            return selectedItems.first { $0.id == selectionAnchor }
+        }
+        return selectedItems.first
+    }
+
     func previewSelected() {
-        guard let anchor = selectionAnchor,
-              let item = filteredItems.first(where: { $0.id == anchor }) else { return }
-        preview(item)
+        if let previewTarget { preview(previewTarget) }
     }
 
     /// Quick Look handles local files. WebM uses WebKit in the same sheet
@@ -682,54 +715,68 @@ final class AppModel {
     // MARK: - Thumbnails
 
     func thumbnail(for item: CaptureItem) async -> NSImage? {
+        guard phase == .ready, !Task.isCancelled else { return nil }
         if let cached = thumbnailCache[item.id] { return cached }
-        guard phase == .ready, !isExporting else { return nil }
+        guard !isExporting else { return nil }
+        let generation = openGeneration
+        let revision = thumbnailGeneration
         do {
-            guard let payload = try await service.thumbnailPayload(for: item) else { return nil }
-            if let image = await Thumbnailer.downsample(payload.data, maxPixel: 480) {
-                cacheThumbnail(image, for: item.id)
-                return image
+            guard let payload = try await service.thumbnailPayload(for: item, generation: generation) else { return nil }
+            try checkImageRequest(generation, revision)
+            var image = await decodeImage(payload.data, 480)
+            try checkImageRequest(generation, revision)
+            // A bounded prefix that didn't decode gets one full-image retry.
+            if image == nil, !payload.isComplete {
+                let full = try await service.fullImageData(for: item, generation: generation)
+                try checkImageRequest(generation, revision)
+                image = await decodeImage(full, 480)
+                try checkImageRequest(generation, revision)
             }
-            // A bounded prefix that didn't decode; fetch the whole image once.
-            if !payload.isComplete {
-                let full = try await service.fullImageData(for: item)
-                if let image = await Thumbnailer.downsample(full, maxPixel: 480) {
-                    cacheThumbnail(image, for: item.id)
-                    return image
-                }
-                TethersnapLog.warning(.app, "thumbnail did not decode (\(payload.data.count)-byte prefix, then \(full.count) bytes in full)", private: item.filename)
-            } else {
-                TethersnapLog.warning(.app, "thumbnail did not decode (\(payload.data.count) bytes)", private: item.filename)
+            guard let image else {
+                TethersnapLog.warning(.app, "thumbnail did not decode (\(payload.data.count) initial bytes)", private: item.filename)
+                return nil
             }
-            return nil
+            cacheThumbnail(image, for: item.id)
+            return image
         } catch is CancellationError {
             return nil
         } catch {
+            guard generation == openGeneration else { return nil }
             TethersnapLog.error(.app, "thumbnail failed", private: item.filename, error: error)
             await recoverIfSessionDied()
             return nil
         }
     }
 
-    /// Full-resolution image for the preview sheet (images only). Throws so
-    /// the sheet can show the failure instead of spinning forever.
+    /// Display-scale image for the preview sheet. A dismissed sheet or a
+    /// superseded source must never overwrite the current preview cache.
     func fullImage(for item: CaptureItem) async throws -> NSImage {
-        if let lastPreview, lastPreview.id == item.id { return lastPreview.image }
+        try Task.checkCancellation()
         guard item.kind == .image, phase == .ready else { throw CaptureSourceError.noOpenSource }
+        if let lastPreview, lastPreview.id == item.id { return lastPreview.image }
+        let generation = openGeneration
+        let revision = thumbnailGeneration
         do {
-            let data = try await service.fullImageData(for: item)
-            // Downsample off-main to display scale; a raw NSImage(data:) would
-            // decode the full 4K JPEG on the main thread at draw time.
-            guard let image = await Thumbnailer.downsample(data, maxPixel: 2560) else {
-                throw MTPError.malformedData("preview image failed to decode")
-            }
+            let data = try await service.fullImageData(for: item, generation: generation)
+            try checkImageRequest(generation, revision)
+            let image = await decodeImage(data, 2560)
+            try checkImageRequest(generation, revision)
+            guard let image else { throw MTPError.malformedData("preview image failed to decode") }
             lastPreview = (item.id, image)
             return image
+        } catch is CancellationError {
+            throw CancellationError()
         } catch {
+            guard generation == openGeneration else { throw CancellationError() }
             TethersnapLog.error(.app, "preview failed", private: item.filename, error: error)
             await recoverIfSessionDied()
             throw error
         }
+    }
+
+    private func checkImageRequest(_ generation: Int, _ revision: Int) throws {
+        try Task.checkCancellation()
+        guard generation == openGeneration, revision == thumbnailGeneration, phase == .ready else { throw CancellationError() }
     }
 
     private func cacheThumbnail(_ image: NSImage, for id: CaptureItem.ID) {

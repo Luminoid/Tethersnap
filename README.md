@@ -6,7 +6,9 @@
 
 > Export photos and videos from game consoles, cameras, and drives to a Mac. Free, open-source Mac app and CLI.
 
-Tethersnap started as the missing Switch 2 bridge. macOS has no MTP support, and the Android-oriented bridges (OpenMTP, MacDroid, Android File Transfer) fail against the console, which is a plain PTP 1.00 responder with no MTP vendor extension (it implements exactly the ten baseline operations 0x1001-0x100A). Tethersnap is a from-scratch minimal PTP/MTP initiator over `IOUSBHost` that speaks only baseline PIMA 15740, the same subset libmtp uses successfully on Linux, validated end to end against real hardware (firmware 22.5.0): connect, enumeration, thumbnails, and byte-exact exports. That baseline is what every PTP camera speaks too, so Tethersnap lists any still-image-class USB device, and it reads mounted drives and memory cards for the consoles that have no USB mode at all.
+Browse a Nintendo Switch or camera over USB, open a memory card or drive, or choose a folder on your Mac. Export originals to Finder, make MP4 copies of WebM clips for Photos, or restore capture dates from filenames and Sony clip records.
+
+Tethersnap started as a way to copy Switch 2 captures to a Mac. The console speaks plain PTP 1.00 without Android's MTP extensions. Tethersnap uses the baseline protocol over `IOUSBHost` and has been tested on both generations of Switch, from connecting and listing the album to retrieving thumbnails and exporting the original bytes.
 
 <p align="center">
   <img src="Docs/app-grid.png" alt="Tethersnap Mac app connected to a Nintendo Switch 2, showing the photo and video grid with the sources sidebar" width="720">
@@ -17,9 +19,11 @@ Tethersnap started as the missing Switch 2 bridge. macOS has no MTP support, and
 - **DMG**: get `Tethersnap-<version>.dmg` from the [latest release](https://github.com/Luminoid/Tethersnap/releases/latest), open it, and drag Tethersnap into Applications. The app is Developer ID signed and notarized, so it opens without a Gatekeeper warning.
 - **Homebrew**: `brew install --cask luminoid/tap/tethersnap` (from [Luminoid/homebrew-tap](https://github.com/Luminoid/homebrew-tap)).
 
-Requirements: macOS 15 (Sequoia) or later, and a full-data USB-C cable for USB sources. No drivers, no kernel extensions, no MTP stack to install.
+Tethersnap requires macOS 15 (Sequoia) or later. USB sources need a data cable. No additional drivers are required.
 
-How it works, in depth: [Tethersnap: Switch 2 captures on a Mac over plain PTP](https://blog.luminoid.dev/Tethersnap-Switch-2-PTP-on-a-Mac/).
+This README describes `main`. DJI OSV support, in-app WebM playback, WebM thumbnails via FFmpeg and MP4 conversion were added after [0.3.0](CHANGELOG.md). To try them from source, run `make run-app` from a checkout. The DMG and Homebrew cask install the app. The [CLI examples](#cli) use Swift Package Manager from the checkout.
+
+[How Tethersnap talks to the Switch 2 over plain PTP](https://blog.luminoid.dev/Tethersnap-Switch-2-PTP-on-a-Mac/).
 
 Scaffolded with [Monolith](https://github.com/Luminoid/Monolith).
 
@@ -28,10 +32,10 @@ Scaffolded with [Monolith](https://github.com/Luminoid/Monolith).
 | Source | How it connects | Notes |
 |--------|-----------------|-------|
 | Nintendo Switch 2 | USB, in Copy to PC mode | Tested on firmware 22.5.0 and 23.0.1; captures group by game |
-| Nintendo Switch | USB, in Copy to PC mode (system software 11.0 or later) | Same protocol, recognized by its USB ID |
-| Cameras (DSLR, mirrorless) | USB, in the camera's PTP or MTP mode | Any still-image-class device. RAW files are listed, previewed, and exported untouched. In Image Capture, set the camera's "Connecting this camera opens" to "No application" so macOS does not hold it |
+| Nintendo Switch | USB, in Copy to PC mode (system software 11.0 or later) | Tested on firmware 23.0.1. Captures group by game |
+| Cameras (DSLR, mirrorless) | USB, in the camera's PTP or MTP mode | Any still-image-class device. RAW files export untouched. Preview availability depends on the camera and macOS. In Image Capture, set the camera's "Connecting this camera opens" to "No application" so macOS does not hold it |
 | DJI cameras and drones | USB file transfer when the storage mounts in Finder, or a memory card in a reader | Reads folders such as `DCIM/DJI_001` and `DCIM/100MEDIA`. Exports JPEG, DNG, MP4, MOV, and panoramic OSV originals. Skips `.LRF` proxies and the `MISC` folder outside `DCIM` |
-| PS5, PS4 | A USB drive the console wrote to (`PS5/CREATE/…`, `PS4/SHARE/…`) | These consoles have no USB mode for a Mac. Captures group by game. WebM clips play in the app and export in their original format. The PS5 saves a 1920×1080 poster frame beside every clip (`<Game>_<stamp>.jpg` next to the video); Tethersnap lists and exports it as a photo of its own |
+| PS5, PS4 | A USB drive the console wrote to (`PS5/CREATE/…`, `PS4/SHARE/…`) | These consoles have no USB mode for a Mac. Captures group by game. Local WebM clips can play in the app. Regular exports keep the original format. The PS5 saves a 1920×1080 poster frame beside every clip (`<Game>_<stamp>.jpg` next to the video); Tethersnap lists and exports it as a photo of its own |
 | Switch SD card | The card in a reader (`Nintendo/Album/…`) | Groups by date |
 | Camera cards | The card in a reader (`DCIM/…`, plus Sony's `PRIVATE/M4ROOT/CLIP` and AVCHD `STREAM` clip folders) | Groups by folder (`100CANON`, `CLIP`) |
 | Steam Deck, anything else | Any mounted drive, or **File › Open Folder…** (⌘O) | Screenshots copied off the Deck over SSH (see Usage), a phone backup, a folder of old exports |
@@ -41,6 +45,28 @@ iPhones and iPads expose a PTP interface too and appear in the sidebar; they are
 ## Usage
 
 On a Switch: **System Settings → Data Management → Manage Screenshots and Videos → Copy to PC via USB**, connected from the console's **bottom** USB-C port (not the dock) with a full-data cable. On a camera: choose its PTP or MTP USB mode.
+
+### App
+
+The sidebar lists USB devices, external drives and remembered folders. The first available console or camera opens automatically when nothing is open. A newly mounted drive can also open when the app is idle. Use **File › Open Folder…** (⌘O) to browse a folder and ⌘R to refresh. Unplugging the active source closes it. Closing the window quits the app and releases the USB device.
+
+Use **View** to filter by media type, sort or group by folder. By default, the grid shows each entire photo or video thumbnail in a transparent 16:9 frame. Click the diagonal arrows in the toolbar or choose **View › Scale Thumbnails to Fill** to crop the edges and fill the frame. Click again to fit the whole image. Tethersnap remembers your choice across launches. Scaling affects only the grid.
+
+A film icon means the app has no frame to display. The clip can still be exported.
+
+| Source | Grid thumbnail | Double-click, Space, Return or ⌘Y |
+|--------|----------------|----------------------------------|
+| USB console or camera | Device thumbnail when supplied, including for videos. Only photos can fall back to reading the original. | Photos open in a preview sheet with Retry. Export videos to play them. |
+| Local WebM | A frame from macOS when available, otherwise the first frame via optional `ffmpeg` | Plays in the app using WebKit, independently of FFmpeg |
+| Other files on drives or in folders | ImageIO for photos and AVFoundation for supported video, including MP4 and MOV | Opens in Quick Look |
+
+Click to select, ⌘-click to toggle, Shift-click for a range, or drag from empty space to select a rectangle. Use the arrow keys to move, ⌘A to select all and Escape to clear. **Show in Finder** is available for local items.
+
+**Export** (⌘⇧E) saves the selection, or all visible items when nothing is selected. **All Items** writes to one folder and numbers duplicate filenames. **Group by Folder** creates a subfolder per game or source folder. When two captures would land at the same path, the app numbers them using the full source listing. With the same listing, you get the same names whether you export them together or separately. Dragging several items to Finder uses the same layout. Use the Export menu to pick a different destination or Settings to change or clear the remembered folder.
+
+The app and CLI check the size of each original against the source when the size is known. If the transfer is short or the file grew, any previous copy stays in place. Exports also leave folders and symbolic links at the destination filename untouched.
+
+The app keeps the Mac awake during export, uses the capture date for the file modification time when available, and reports saved and skipped files separately. Press ⌘. to cancel and keep completed files. The app reconnects after an interrupted USB transfer.
 
 ### DJI cameras and drones
 
@@ -76,12 +102,14 @@ Group by Folder then shows one group per game (with Steam's own folders, every f
 
 ### CLI
 
+Run these commands from the repository root. `probe`, `list` and `pull` default to the first attached console or camera. Use `--source` for a specific device or drive, or `--folder` for a directory.
+
 ```bash
 swift run tethersnap sources                   # attached USB devices and mounted drives
 swift run tethersnap probe                     # device / interface / storage diagnostics
 swift run tethersnap list                      # list photos and videos
 swift run tethersnap pull --all --out ~/Pictures/Tethersnap
-swift run tethersnap pull --all --videos-only  # narrow by kind, like 'list'
+swift run tethersnap pull --all --videos-only --skip-existing  # --photos-only also works with list and pull
 swift run tethersnap pull --folder "/Volumes/PS5" --all --for-photos --out ~/Movies/PS5
 swift run tethersnap pull "Game/Game_20260830123456.jpg"   # names as 'list' prints them
 swift run tethersnap list --source 2           # a source by index or id from 'sources'
@@ -90,23 +118,35 @@ swift run tethersnap list --folder "/Volumes/DJI"  # substitute your mounted vol
 swift run tethersnap fixdates ~/Pictures/Tethersnap --dry-run
 ```
 
-Ctrl-C cancels a running `pull` or `fixdates` cleanly: the file in progress is removed, the summary still prints, and the command exits 130.
+`pull` writes a flat folder, by default `~/Pictures/Tethersnap`. Use `--all` or pass names as printed by `list`. A bare filename can match more than one item. The app skips existing originals of the same size. Add `--skip-existing` for that behavior in the CLI. A USB item with an unknown size can be skipped on existence alone.
 
-### App
-
-```bash
-make run-app             # builds .build/Tethersnap.app and opens it
-```
-
-The app lists every attached source in a sidebar (devices, drives, folders), opens the first console or camera on its own, opens a drive when it mounts while nothing else is open, and closes the active source when it is unplugged or ejected (Cancel on the opening screen gives up on a slow device). It shows a thumbnail grid (device thumbnails over PTP, locally generated ones for files, a frame for MP4 and MOV clips) and supports multi-select (click / ⌘-click / shift-click ranges, ⌘A), keyboard navigation (arrows by item and by row, Space/Return or ⌘Y to preview, Escape), sorting, grouping by folder, and a View menu for all three. WebM clips on a drive or in a folder play in a dedicated preview sheet. Other local files open in Quick Look. All local files have Show in Finder. PTP captures use a retryable preview sheet. Drag-out to Finder works per item or for a whole selection (dragged as one folder), and per-item / selection / Export All flows can be cancelled. Export destinations are chosen in a standard Open panel, and the layout follows the view: All Items puts everything into that folder, Group by Folder makes one subfolder per game or camera folder (a multi-item drag does the same); the last folder is remembered (⌘⇧E re-exports there, or asks on first run and when that folder is gone; see Settings to inspect or clear it), summaries distinguish saved from already-existing files, capture dates are preserved as file modification dates, and the Mac won't idle-sleep mid-export. A transfer failure or cancel abandons the PTP data phase, so the app throws the session away and reconnects automatically. Closing the window quits the app and releases the device.
+USB and folder scans stop at a limit of 20,000 items. Generic folders are scanned up to six levels deep. On large drives, open smaller folders individually. Ctrl-C during a `pull` or `fixdates` run requests cancellation and keeps completed work. A cancelled run exits with status 130.
 
 ### Convert WebM to MP4
 
-Select your WebM clips and choose **File › Convert WebM to MP4…**, or use `tethersnap pull --for-photos`. Install [FFmpeg](https://formulae.brew.sh/formula/ffmpeg) with `brew install ffmpeg` to enable conversion. Tethersnap saves `-photos.mp4` copies with H.264 and AAC for standard video, or 10-bit HEVC and AAC for HDR. It embeds the capture date and preserves the original dimensions of PS5 clips. In Photos, choose **File › Import** and select the MP4 copies. Regular export and drag-out copy the original WebM files.
+Install [FFmpeg](https://formulae.brew.sh/formula/ffmpeg) with `brew install ffmpeg`. Grid thumbnails can use `ffmpeg` alone. Conversion requires both `ffmpeg` and `ffprobe`. Tethersnap looks in the process's `PATH`, `/opt/homebrew/bin` and `/usr/local/bin`.
+
+Choose **File › Convert WebM to MP4…**, use the Export menu or right-click a local WebM. With no selection, the command converts all visible WebM clips. Other file types are left out. In the CLI, use `pull --folder <path> --all --for-photos`.
+
+Each copy ends in `-photos.mp4`. Standard clips use H.264, while PQ, HLG and 10-bit YUV 4:2:0 clips use 10-bit HEVC. Audio is encoded as AAC when present. The copy carries the capture date when available. Conversion skips existing nonempty copies in the app or with `--skip-existing` in the CLI. Otherwise the CLI reports an existing output as an error.
+
+In Photos, choose **File › Import** and select the MP4 copies. Regular export and drag-out preserve the original WebM files.
 
 ### Fix Dates from Filenames
 
-Consoles, cameras, phones, and screenshot tools can put the shot time in the filename (`Game_20260830123456.jpg`, `DJI_20260830123456_0001_D.MP4`, `Screenshot 2026-08-30 at 12.34.56.png`). Without an embedded date, Photos and Finder may sort these files by the day they were copied. **File › Fix Dates from Filenames…** (⌘⇧D, the calendar toolbar button, or `tethersnap fixdates` on the command line) picks a folder, preset to the export folder, and sets the Finder creation and modification dates for every matched file. It also stores the date in EXIF and XMP for JPEG, PNG, TIFF, and HEIC. For MP4, M4V, and MOV, it patches the movie header and metadata box in place and preserves every track. RAW, WebP, GIF, BMP, WebM, AVI, MTS, M2TS, and OSV files get Finder dates only. A capture date already embedded in a file (EXIF DateTimeOriginal or DateTimeDigitized, XMP CreateDate) is kept unless you choose **Overwrite existing dates**. A file that carries only a modification time, as the original Switch's JPEGs do, gets a capture date. Sony clips come with a record (`C0001M01.XML` beside `C0001.MP4`, and a copy inside the clip) holding the exact start time with its time zone, the camera make and model, and the position when the camera had a fix (its own GPS, or a linked phone). Fix Dates embeds those too, as the keys Photos and the Finder read, so Photos shows the camera and the map, unless you turn off **Use the camera's clip record** (`--no-clip-metadata`).
+Choose **File › Fix Dates from Filenames…** (⌘⇧D) or the calendar toolbar button. Tethersnap recognizes timestamps such as `Game_20260830123456.jpg`, `DJI_20260830123456_0001_D.MP4` and `Screenshot 2026-08-30 at 12.34.56.png`. This edits files in place. Work on copies and use `swift run tethersnap fixdates <folder> --dry-run` to see what would change.
+
+| Format | What changes |
+|--------|--------------|
+| JPEG, PNG, TIFF, HEIC and HEIF | Finder creation and modification dates, plus embedded capture metadata where supported |
+| MP4, M4V and MOV | Finder dates, movie header times and QuickTime metadata without re-encoding |
+| RAW, WebP, GIF, BMP, WebM, AVI, MTS, M2TS and OSV | Finder dates only |
+
+If the movie structure prevents a safe metadata update, Fix Dates reports the file as unsupported and leaves it unchanged. A dry run leaves files and folders untouched.
+
+Files with an embedded capture date are normally skipped, including their Finder dates. Choose **Overwrite existing dates** (`--overwrite`) to replace those dates. A modification time alone, as on original Switch JPEGs, does not count as a capture date. Subfolders are included by default (`--no-recursive` disables this). Press ⌘⌥. to cancel a date fix.
+
+For Sony clips, **Use the camera's clip record** reads the embedded record first, then a sidecar such as `C0001M01.XML` beside `C0001.MP4`. The recorded start time and time zone take precedence over the filename. Tethersnap can also add missing camera information and location even when the clip already has a header date. Turn the option off or pass `--no-clip-metadata` to ignore the record.
 
 The UI and error messages are localized in English and Simplified Chinese (following the system language). Strings live in classic `.lproj/Localizable.strings` files because `swift build` copies `.xcstrings` catalogs without compiling them.
 
@@ -114,7 +154,7 @@ The UI and error messages are localized in English and Simplified Chinese (follo
 
 The app writes a complete debug trace of every run to `~/Library/Logs/Tethersnap/Tethersnap.log` (the run before it is kept as `Tethersnap.previous.log`), with no setup: just reproduce the problem and grab the file, or use **Help → Reveal Log File in Finder**. Each line carries an ISO-8601 timestamp, the level, and the category, and the first line of a run names the app version, build, and macOS version. If the file cannot be created, the status bar says so and logging continues in the unified log.
 
-Everything also lands in the unified log under subsystem `dev.luminoid.Tethersnap` (categories `usb`, `mtp`, `library`, `volume`, `dates`, `app`). Levels follow `os.Logger`: `notice` and above (sessions, connects, export outcomes, warnings, errors) are saved on disk and can be read after the fact, `info` is kept in memory for a while, and `debug` (hex previews, per-transaction traces) is written only while the CLI's `--verbose` or the app's log file is on. Errors are logged with their domain and code. File paths, filenames, and drive or folder names are private: the unified log shows them as `<private>`, while the log file, which stays on your Mac, keeps them in full.
+Everything also lands in the unified log under subsystem `dev.luminoid.Tethersnap` (categories `usb`, `mtp`, `library`, `volume`, `dates`, `app`). Levels follow `os.Logger`: `notice` and above (sessions, connects, export outcomes, warnings, errors) are saved on disk and can be read after the fact, `info` is kept in memory for a while, and `debug` (hex previews, per-transaction traces) is written only while the CLI's `--verbose` or the app's log file is on. Errors are logged with their domain and code. Review logs before sharing. The local log file includes full paths and error details. Tethersnap places drive labels, folder names, filenames, paths and USB data previews in private fields in the unified log. The CLI's `probe` output can also include a device serial number.
 
 Read the last hour after the fact:
 
@@ -142,11 +182,13 @@ The CLI writes `error:` and `warning:` lines to stderr and exits non-zero on fai
 
 | Target | Kind | Notes |
 |--------|------|-------|
-| TethersnapKit | library | PTP containers/datasets, transaction engine, `IOUSBHost` transport, capture sources (PTP devices, volumes, folders), filename-date fixer |
+| TethersnapKit | library | PTP containers/datasets, transaction engine, `IOUSBHost` transport, capture sources, local thumbnails, WebM conversion and date repair |
 | `tethersnap` | executable | CLI: `sources` / `probe` / `list` / `pull` / `fixdates` |
 | TethersnapApp | executable | SwiftUI Mac app; bundled via `make app` |
 
 ## Development
+
+Build on macOS with a Swift 6.2 or newer toolchain.
 
 ```bash
 brew bundle             # install swiftlint + swiftformat
@@ -158,7 +200,7 @@ make app                # assemble .build/Tethersnap.app (release, ad-hoc signed
 make dist               # Developer ID signed + notarized DMG into dist/
 ```
 
-The protocol layer is hardware-independent: `MTPSession` runs against any `MTPTransport`, and the tests script exchanges (split headers, coalesced containers, zero-length packets) through a mock. Volume layouts and the date fixer are tested against temporary directory trees and generated images and movies.
+The protocol layer is hardware-independent: `MTPSession` runs against any `MTPTransport`, and the tests script exchanges (split headers, coalesced containers, zero-length packets) through a mock. The app tests render the grid at different image proportions and exercise source changes during refresh, preview and export. Volume, thumbnail and date tests use temporary directories and generated media. The WebM integration test runs when FFmpeg is available.
 
 ### Releasing
 

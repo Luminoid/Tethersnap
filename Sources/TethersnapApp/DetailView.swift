@@ -48,6 +48,20 @@ final class CellFrameStore {
     }
 }
 
+/// The toolbar and View menu name the action a click will perform.
+struct ThumbnailScaleButton: View {
+    let model: AppModel
+
+    var body: some View {
+        let title = model.fillThumbnails ? L10n.scaleThumbnailsToFit : L10n.scaleThumbnailsToFill
+        Button(title, systemImage: model.fillThumbnails ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right") {
+            model.fillThumbnails.toggle()
+        }
+        .help(title)
+        .disabled(model.phase != .ready)
+    }
+}
+
 /// The right pane: state screens or the capture grid, with the toolbar and
 /// the status bar.
 struct DetailView: View {
@@ -107,6 +121,10 @@ struct DetailView: View {
                 .pickerStyle(.segmented)
                 .help(L10n.helpViewMode)
                 .disabled(model.phase != .ready)
+            }
+
+            ToolbarItem(id: "thumbnailScale") {
+                ThumbnailScaleButton(model: model)
             }
 
             ToolbarItem(id: "sort") {

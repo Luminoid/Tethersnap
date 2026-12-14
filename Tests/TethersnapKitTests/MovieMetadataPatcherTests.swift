@@ -137,6 +137,48 @@ struct MovieMetadataPatcherTests {
     }
 
     @Test
+    func `A final mdat extending to EOF cannot absorb a replacement moov`() throws {
+        var original = Self.syntheticMovie(moovFirst: true, headerVersion: 0, xml: nil)
+        let mdat = try #require(Self.topLevel(of: original).last)
+        try #require(mdat.type == "mdat")
+        let offset = Int(mdat.offset)
+        original.replaceSubrange(offset ..< offset + 4, with: Data(count: 4))
+
+        try Self.expectRefusedWithoutChanges(original)
+    }
+
+    @Test
+    func `An overflowing extended size after a valid box is refused untouched`() throws {
+        let prefix = MovieMetadataPatcher.box("ftyp", Data("isom".utf8))
+        let largeHeader = MovieMetadataPatcher.bigEndian(UInt32(1)) + Data("moov".utf8) + MovieMetadataPatcher.bigEndian(UInt64.max)
+
+        try Self.expectRefusedWithoutChanges(prefix + largeHeader)
+    }
+
+    @Test
+    func `A final open-ended child cannot absorb new movie metadata`() throws {
+        let mvhd = MovieMetadataPatcher.box("mvhd", Self.movieHeader(version: 0))
+        let openEndedChild = Data(count: 4) + Data("free".utf8)
+
+        try Self.expectRefusedWithoutChanges(MovieMetadataPatcher.box("moov", mvhd + openEndedChild))
+    }
+
+    @Test
+    func `A trailing open-ended free box is preserved when rewriting the tail`() throws {
+        let directory = try ImageDateWriterTests.makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appendingPathComponent("C0001.mp4")
+        let tail = Data(count: 4) + Data("free".utf8) + Data(count: 8)
+        try (Self.syntheticMovie(moovFirst: false, headerVersion: 0, xml: nil) + tail).write(to: url)
+
+        try MovieMetadataPatcher.patch(url, with: Self.metadata)
+
+        let result = try Data(contentsOf: url)
+        #expect(try Self.topLevel(of: result).map(\.type) == ["ftyp", "mdat", "moov", "free"])
+        #expect(result.suffix(tail.count) == tail)
+    }
+
+    @Test
     func `Files that are not movies are refused untouched`() throws {
         let directory = try ImageDateWriterTests.makeDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -154,6 +196,18 @@ struct MovieMetadataPatcherTests {
     }
 
     // MARK: - Fixtures
+
+    private static func expectRefusedWithoutChanges(_ original: Data) throws {
+        let directory = try ImageDateWriterTests.makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appendingPathComponent("C0001.mp4")
+        try original.write(to: url)
+
+        #expect(throws: DateFixError.self) { try MovieMetadataPatcher.patch(url, with: metadata) }
+
+        #expect(try Data(contentsOf: url) == original)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path) == [url.lastPathComponent])
+    }
 
     /// `ftyp`, `mdat`, and a `moov` with one track (empty headers), in either
     /// order, plus Sony's top-level `meta/xml` box when `xml` is given.

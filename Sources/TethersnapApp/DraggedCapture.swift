@@ -9,11 +9,9 @@ import UniformTypeIdentifiers
 /// outside the explicit set, such as WebM or camera RAW, goes as plain data);
 /// dragging a multi-selection promises one folder holding everything.
 struct DraggedCapture: Transferable {
-    let items: [CaptureItem]
+    let request: SourceService.ExportRequest
     let service: SourceService
-    /// The view mode at drag start: grouped means the dropped folder holds one
-    /// subfolder per source folder, like an export.
-    let groupedByFolder: Bool
+    private var items: [CaptureItem] { request.items }
 
     /// Types with a representation of their own, in declaration order below.
     /// `.heif` is separate because `UTType.heif` does not conform to `.heic`.
@@ -67,6 +65,6 @@ struct DraggedCapture: Transferable {
     }
 
     private func temporaryExport() async throws -> URL {
-        try await service.exportToTemporary(items, groupedByFolder: groupedByFolder)
+        try await service.exportToTemporary(request)
     }
 }

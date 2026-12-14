@@ -2,10 +2,8 @@ import Foundation
 import Testing
 @testable import TethersnapKit
 
-/// The app target has no test target of its own, so its string tables are
-/// checked here by parsing the .strings files straight from the repo (keyed
-/// off `#filePath`): a key added to one locale but not the other would
-/// otherwise ship silently as untranslated English.
+/// Read both app locales from disk so a missing translation cannot silently
+/// fall back to English during a bundle lookup.
 @Suite("App localization tables")
 struct AppLocalizationTests {
     private static let halfwidthPunctuation: Set<Character> = ["(", ")", ":", ";", ","]

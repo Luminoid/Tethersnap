@@ -35,7 +35,7 @@ public final class VolumeWatcher {
             TethersnapLog.debug(.volume, "ignoring a mounted volume that is not external", private: url.path)
             return
         }
-        TethersnapLog.notice(.volume, "volume mounted: \(descriptor.name)", private: url.path)
+        TethersnapLog.notice(.volume, "volume mounted", private: descriptor.logDetail)
         handler(.mounted(descriptor))
     }
 

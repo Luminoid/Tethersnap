@@ -86,8 +86,8 @@ public struct CaptureDateFixer: Sendable {
 
     // MARK: - Candidates
 
-    /// Candidate files under `folder`, sorted by path. Hidden files, Tethersnap's own
-    /// temp files (`*.tethersnap-partial`, `*.tethersnap-dates*`), and Sony clip records
+    /// Candidate files under `folder`, sorted by path. Hidden files (including
+    /// Tethersnap's scratch files) and Sony clip records
     /// (`*M01.XML`, read through their clips) are skipped; subfolders are descended only
     /// when `recursive`.
     public static func candidates(in folder: URL, recursive: Bool) throws -> [URL] {
@@ -105,7 +105,6 @@ public struct CaptureDateFixer: Sendable {
         var files: [URL] = []
         for case let url as URL in enumerator {
             guard (try? url.resourceValues(forKeys: keys).isRegularFile) == true,
-                  !TemporaryFiles.isTemporary(url.lastPathComponent),
                   !SonyClipMetadata.isSidecarName(url.lastPathComponent) else { continue }
             files.append(url)
         }
@@ -126,9 +125,9 @@ public struct CaptureDateFixer: Sendable {
         let files: [URL]
         do {
             files = try Self.candidates(in: folder, recursive: options.recursive)
-            // A killed run leaves its scratch copy beside the original; nothing
-            // else ever deletes it.
-            TemporaryFiles.reapStale(in: folder, recursive: options.recursive)
+            if !options.dryRun {
+                TemporaryFiles.reapStale(in: folder, recursive: options.recursive)
+            }
         } catch {
             TethersnapLog.error(.dates, "cannot list folder", private: folder.path, error: error)
             let entry = Entry(url: folder, outcome: .failed(error))

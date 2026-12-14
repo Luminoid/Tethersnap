@@ -1,0 +1,226 @@
+import AppKit
+import Foundation
+import Testing
+import TethersnapKit
+@testable import TethersnapApp
+
+/// Cameras deliberately reuse the same handles and storage, with different bytes.
+private final class TestCamera: CaptureSource {
+    let descriptor: CaptureSourceDescriptor
+    var isValid = true
+    private var loads = 0
+    private let onReload: () throws -> Void
+
+    init(_ descriptor: CaptureSourceDescriptor, onReload: @escaping () throws -> Void = {}) {
+        self.descriptor = descriptor
+        self.onReload = onReload
+    }
+
+    func loadItems() throws -> [CaptureItem] {
+        loads += 1
+        if loads > 1 { try onReload() }
+        return [UInt32(1), 2].map { handle in
+            CaptureItem(handle: handle, storageID: 1, filename: "\(descriptor.name)-\(handle).jpg", kind: .image, sizeInBytes: 1, date: nil)
+        }
+    }
+
+    func thumbnailPayload(for item: CaptureItem) throws -> ThumbnailPayload? {
+        ThumbnailPayload(data: imageData(for: item), isComplete: true)
+    }
+
+    func imageData(for item: CaptureItem) -> Data {
+        Data([descriptor.name == "A" ? UInt8(loads) : 10])
+    }
+
+    func download(_ item: CaptureItem, to directory: URL, skipExisting: Bool, cancelToken: CancelToken?, progress: ((Int64, Int64) -> Void)?) throws -> DownloadResult {
+        Issue.record("A stale request reached the new camera")
+        throw CaptureSourceError.foreignItem
+    }
+
+    func close() {
+        isValid = false
+    }
+}
+
+@MainActor
+@Suite("Capture sessions")
+struct SourceSessionTests {
+    private let first = CaptureSourceDescriptor(id: "a", name: "A", kind: .camera, detail: nil, location: .usb(.switch1))
+    private let second = CaptureSourceDescriptor(id: "b", name: "B", kind: .camera, detail: nil, location: .usb(.switch2))
+
+    @Test(arguments: [false, true])
+    func `A superseded refresh cannot replace or close the next camera`(fail: Bool) async throws {
+        let started = AsyncStream.makeStream(of: Void.self)
+        let release = DispatchSemaphore(value: 0)
+        let service = SourceService { descriptor in
+            TestCamera(descriptor) {
+                started.continuation.yield()
+                guard release.wait(timeout: .now() + 5) == .success else {
+                    Issue.record("Refresh gate timed out")
+                    throw CancellationError()
+                }
+                if fail { throw CaptureSourceError.noOpenSource }
+            }
+        }
+        let model = AppModel(service: service)
+        await model.open(first)
+        try #require(model.phase == .ready)
+        let refresh = Task { await model.refresh() }
+        var iterator = started.stream.makeAsyncIterator()
+        _ = await iterator.next()
+
+        // The new open sets its generation before yielding the main actor to unblock.
+        let unblock = Task { @MainActor in release.signal() }
+        await model.open(second)
+        _ = await unblock.value
+        await refresh.value
+
+        #expect(model.phase == .ready)
+        #expect(model.activeSource == second)
+        #expect(model.items.first?.filename == "B-1.jpg")
+        #expect(await service.isValid())
+    }
+
+    @Test(arguments: [false, true])
+    func `An old decode cannot refill a new camera's cache`(preview: Bool) async throws {
+        let started = AsyncStream.makeStream(of: Void.self)
+        let release = AsyncStream.makeStream(of: Void.self)
+        let model = AppModel(service: SourceService { TestCamera($0) }) { bytes, _ in
+            if bytes.first == 1 {
+                started.continuation.yield()
+                var iterator = release.stream.makeAsyncIterator()
+                _ = await iterator.next()
+            }
+            return NSImage(size: NSSize(width: Int(bytes.first ?? 0), height: 1))
+        }
+        await model.open(first)
+        let oldItem = try #require(model.items.first)
+        let pending = Task { @MainActor in
+            if preview { return try? await model.fullImage(for: oldItem) }
+            return await model.thumbnail(for: oldItem)
+        }
+        var iterator = started.stream.makeAsyncIterator()
+        _ = await iterator.next()
+        await model.open(second)
+        release.continuation.yield()
+
+        #expect(await pending.value == nil)
+        let newItem = try #require(model.items.first)
+        #expect(newItem.id == oldItem.id)
+        let image = try await (preview ? model.fullImage(for: newItem) : model.thumbnail(for: newItem))
+        #expect(image?.size.width == 10)
+    }
+
+    @Test
+    func `Refreshing an unchanged item renews both image caches and cell requests`() async throws {
+        let model = AppModel(service: SourceService { TestCamera($0) }) { bytes, _ in
+            NSImage(size: NSSize(width: Int(bytes.first ?? 0), height: 1))
+        }
+        await model.open(first)
+        let item = try #require(model.items.first)
+        let revision = model.thumbnailGeneration
+        #expect(await model.thumbnail(for: item)?.size.width == 1)
+        #expect(try await model.fullImage(for: item).size.width == 1)
+
+        await model.refresh()
+
+        #expect(model.thumbnailGeneration != revision)
+        #expect(await model.thumbnail(for: item)?.size.width == 2)
+        #expect(try await model.fullImage(for: item).size.width == 2)
+    }
+
+    @Test
+    func `A deferred export and a drag cannot use a reused handle after a source change`() async throws {
+        let model = AppModel(service: SourceService { TestCamera($0) })
+        await model.open(first)
+        let item = try #require(model.items.first)
+        let request = model.makeDragPayload(for: item).request
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+
+        await model.open(second)
+        #expect(model.items.first?.id == item.id)
+        await model.export(request, to: folder, forPhotos: false)
+        #expect(model.exportSummary == nil)
+        await #expect(throws: CancellationError.self) {
+            try await model.service.download(request, to: folder, forPhotos: false, cancelToken: nil) { _, _ in }
+        }
+        await #expect(throws: CancellationError.self) {
+            try await model.service.exportToTemporary(request)
+        }
+        #expect(!FileManager.default.fileExists(atPath: folder.path))
+    }
+
+    @Test
+    func `A changed file at the same path invalidates pending exports and drags after refresh`() async throws {
+        let scratch = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: scratch) }
+        try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
+        let file = scratch.appendingPathComponent("shot.jpg")
+        let output = scratch.appendingPathComponent("out")
+        try Data([1]).write(to: file)
+        let model = AppModel()
+        await model.open(.folder(scratch))
+        let item = try #require(model.items.first)
+        let request = model.makeDragPayload(for: item).request
+
+        try Data([2, 3]).write(to: file)
+        await model.refresh()
+
+        #expect(model.items.first?.id == item.id)
+        #expect(model.items.first?.sizeInBytes == 2)
+        await model.export(request, to: output, forPhotos: false)
+        #expect(model.exportSummary == nil)
+        #expect(!FileManager.default.fileExists(atPath: output.path))
+        await #expect(throws: CancellationError.self) {
+            try await model.service.exportToTemporary(request)
+        }
+    }
+
+    @Test
+    func `Separate grouped downloads keep both equal-size photos regardless of selection order`() async throws {
+        let scratch = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let source = scratch.appendingPathComponent("source")
+        let output = scratch.appendingPathComponent("export")
+        defer { try? FileManager.default.removeItem(at: scratch) }
+        for name in ["A", "B"] {
+            let folder = source.appendingPathComponent("\(name)/Game")
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try Data(name.utf8).write(to: folder.appendingPathComponent("shot.jpg"))
+        }
+        let service = SourceService()
+        let opened = try await service.open(.folder(source), generation: 1)
+        try #require(opened.items.count == 2)
+        let reversed = opened.items.sorted { ($0.fileURL?.path ?? "") > ($1.fileURL?.path ?? "") }
+
+        for item in reversed {
+            let request = SourceService.ExportRequest(items: [item], generation: 1, groupedByFolder: true)
+            let outcome = try await service.download(request, to: output, forPhotos: false, cancelToken: nil) { _, _ in }
+            #expect(outcome.saved == 1)
+        }
+
+        #expect(try Data(contentsOf: output.appendingPathComponent("Game/shot.jpg")) == Data("A".utf8))
+        #expect(try Data(contentsOf: output.appendingPathComponent("Game/shot-2.jpg")) == Data("B".utf8))
+    }
+
+    @Test
+    func `Preview follows the selection even when the range anchor is elsewhere`() async throws {
+        let model = AppModel(service: SourceService { TestCamera($0) })
+        await model.open(first)
+        let firstItem = try #require(model.filteredItems.first)
+        let lastItem = try #require(model.filteredItems.last)
+        model.select(firstItem, modifiers: [])
+        model.clearSelection()
+        model.previewSelected()
+        #expect(model.previewTarget == nil)
+        #expect(model.previewItem == nil)
+
+        model.selection = [lastItem.id]
+        model.previewSelected()
+        #expect(model.previewItem == lastItem)
+        model.selectAll()
+        #expect(model.previewTarget == firstItem)
+        model.select(firstItem, modifiers: .command)
+        #expect(model.previewTarget == lastItem)
+    }
+}

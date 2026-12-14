@@ -7,7 +7,19 @@ import TethersnapKit
 /// would starve), which keeps callers responsive and makes concurrent UI
 /// requests (thumbnails vs. export) queue up safely.
 actor SourceService {
+    private let makeSource: @Sendable (CaptureSourceDescriptor) throws -> any CaptureSource
     private var source: (any CaptureSource)?
+    private var generation = 0
+    private var listing: [CaptureItem] = [] {
+        didSet { groupedNames = nil }
+    }
+
+    private var groupedNames: GroupedExportNames?
+
+    init(makeSource: @escaping @Sendable (CaptureSourceDescriptor) throws -> any CaptureSource = { try CaptureSources.open($0) }) {
+        self.makeSource = makeSource
+    }
+
     private nonisolated let executorQueue = DispatchSerialQueue(label: "dev.luminoid.Tethersnap.SourceService")
 
     nonisolated var unownedExecutor: UnownedSerialExecutor {
@@ -18,6 +30,13 @@ actor SourceService {
         /// The post-open descriptor: a PTP device reports its model and firmware.
         let descriptor: CaptureSourceDescriptor
         let items: [CaptureItem]
+    }
+
+    /// Captured before the destination panel, folder probe or drag can suspend.
+    struct ExportRequest: Sendable {
+        let items: [CaptureItem]
+        let generation: Int
+        let groupedByFolder: Bool
     }
 
     /// Outcome of one export run; `cancelled` means it stopped early.
@@ -44,30 +63,55 @@ actor SourceService {
     }
 
     /// Open `descriptor`, closing whatever was open, and enumerate its captures.
-    func open(_ descriptor: CaptureSourceDescriptor) throws -> OpenedSource {
-        close()
-        let opened = try CaptureSources.open(descriptor)
+    func open(_ descriptor: CaptureSourceDescriptor, generation: Int) throws -> OpenedSource {
+        guard generation > self.generation else { throw CancellationError() }
+        close(through: generation)
+        let opened = try makeSource(descriptor)
+        do {
+            listing = try opened.loadItems()
+        } catch {
+            opened.close()
+            throw error
+        }
         source = opened
-        let items = try opened.loadItems()
-        return OpenedSource(descriptor: opened.descriptor, items: items)
+        return OpenedSource(descriptor: opened.descriptor, items: listing)
     }
 
-    func reloadItems() throws -> [CaptureItem] {
-        try openSource().loadItems()
+    func reloadItems(generation: Int) throws -> [CaptureItem] {
+        listing = try openSource(generation: generation).loadItems()
+        return listing
     }
 
-    /// Bytes for a grid thumbnail (device thumbnail, bounded image prefix, full
-    /// image, or a locally generated one for files; nil when there is no cheap
-    /// preview). Errors propagate so the model can log them and check the session.
-    func thumbnailPayload(for item: CaptureItem) throws -> ThumbnailPayload? {
+    func thumbnailPayload(for item: CaptureItem, generation: Int) throws -> ThumbnailPayload? {
         try Task.checkCancellation()
-        return try openSource().thumbnailPayload(for: item)
+        return try openSource(generation: generation).thumbnailPayload(for: item)
     }
 
-    /// Full image bytes (preview).
-    func fullImageData(for item: CaptureItem) throws -> Data {
+    func fullImageData(for item: CaptureItem, generation: Int) throws -> Data {
         try Task.checkCancellation()
-        return try openSource().imageData(for: item)
+        return try openSource(generation: generation).imageData(for: item)
+    }
+
+    /// A refresh within the same session can remove a file or reuse its
+    /// handle. Check the snapshot just before handing the request to the source.
+    private func exportSource(for request: ExportRequest) throws -> any CaptureSource {
+        try Task.checkCancellation()
+        let source = try openSource(generation: request.generation)
+        let current = Dictionary(listing.lazy.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        guard !request.items.isEmpty, request.items.allSatisfy({ current[$0.id] == $0 }) else {
+            TethersnapLog.notice(.app, "discarding an export for a changed listing")
+            throw CancellationError()
+        }
+        return source
+    }
+
+    private func destinations(for request: ExportRequest, under directory: URL) -> [ExportDestination] {
+        guard request.groupedByFolder else {
+            return request.items.exportDestinations(under: directory, groupedByFolder: false)
+        }
+        let names = groupedNames ?? GroupedExportNames(listing)
+        groupedNames = names
+        return names.destinations(for: request.items, under: directory)
     }
 
     /// Download each destination's item into its directory (one folder, or a
@@ -76,14 +120,15 @@ actor SourceService {
     /// fraction resets to 0 as each item starts, so a skipped file cannot leave
     /// a stale bar. Cancellation is an outcome, not an error, so partial save
     /// counts survive.
-    func download(_ destinations: [ExportDestination],
+    func download(_ request: ExportRequest, to directory: URL,
                   forPhotos: Bool,
                   cancelToken: CancelToken?,
                   progress: @escaping @Sendable (Int, Double) -> Void) throws -> ExportOutcome {
-        let source = try openSource()
+        let source = try exportSource(for: request)
+        let destinations = destinations(for: request, under: directory)
         let converter = forPhotos ? try WebMPhotosExporter() : nil
-        // A SIGKILL mid-export leaves a `.name.tethersnap-partial` that nothing
-        // else deletes; each existing destination folder is listed once, off main.
+        // Reclaim stale UUID partials after an interrupted export, listing
+        // each existing destination folder once, off main.
         for directory in Set(destinations.map(\.directory)) where FileSystem.isDirectory(directory) {
             TemporaryFiles.reapStale(in: directory)
         }
@@ -120,11 +165,12 @@ actor SourceService {
     /// item hands back its file URL (a file-backed one needs no copy at all);
     /// several hand back a named folder (a SwiftUI drag carries one file
     /// promise), with a subfolder per source folder when `groupedByFolder`.
-    func exportToTemporary(_ items: [CaptureItem], groupedByFolder: Bool) throws -> URL {
+    func exportToTemporary(_ request: ExportRequest) throws -> URL {
+        let source = try exportSource(for: request)
+        let items = request.items
         if items.count == 1, let url = items[0].fileURL {
             return url
         }
-        let source = try openSource()
         // Earlier drags of this run that Finder is done with go first.
         Self.reapDragTemporaries(olderThan: Self.dragFolderGrace)
         let container = FileManager.default.temporaryDirectory
@@ -133,7 +179,7 @@ actor SourceService {
             ? container.appendingPathComponent(L10n.dragFolderName)
             : container
         var lastFile: URL?
-        for destination in items.exportDestinations(under: directory, groupedByFolder: items.count > 1 && groupedByFolder) {
+        for destination in destinations(for: request, under: directory) {
             try Task.checkCancellation()
             lastFile = try source.download(destination.item, to: destination.directory).url
         }
@@ -153,6 +199,8 @@ actor SourceService {
         ) else { return }
         let cutoff = Date().addingTimeInterval(-age)
         for url in entries where url.lastPathComponent.hasPrefix(dragFolderPrefix) {
+            let suffix = String(url.lastPathComponent.dropFirst(dragFolderPrefix.count))
+            guard UUID(uuidString: suffix) != nil, (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true else { continue }
             if age > 0 {
                 let modified = (try? url.resourceValues(forKeys: keys))?.contentModificationDate ?? .distantPast
                 guard modified < cutoff else { continue }
@@ -171,16 +219,24 @@ actor SourceService {
 
     /// `detached`: the source is already gone (a USB unplug, an ejected
     /// volume), so it is abandoned without a round trip to the device.
-    func close(detached: Bool = false) {
+    func close(through generation: Int? = nil, detached: Bool = false) {
+        // An old refresh must never close a newer session, even if its close
+        // reaches the actor after the next open. Only termination is unconditional.
+        if let generation {
+            guard generation >= self.generation else { return }
+            self.generation = generation
+        }
         if detached {
             source?.abandon()
         } else {
             source?.close()
         }
         source = nil
+        listing = []
     }
 
-    private func openSource() throws -> any CaptureSource {
+    private func openSource(generation: Int) throws -> any CaptureSource {
+        guard generation == self.generation else { throw CancellationError() }
         guard let source else { throw CaptureSourceError.noOpenSource }
         return source
     }

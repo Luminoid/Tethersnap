@@ -40,6 +40,42 @@ struct CaptureLibraryResilienceTests {
     }
 
     @Test
+    func `A malformed stream on the final handle cannot pass as a complete listing`() throws {
+        let transport = MockTransport()
+        let session = try makeOpenSession(transport)
+        enqueueU32Array(transport, operation: .getStorageIDs, transactionID: 1, values: [0x0001_0001])
+        enqueueU32Array(transport, operation: .getObjectHandles, transactionID: 2, values: [1, 2])
+        enqueueObjectInfo(transport, transactionID: 3, Fixtures.objectInfo(filename: "shot.jpg"))
+        transport.enqueue(Data(), Data(), Data())
+
+        #expect {
+            try CaptureLibrary(session: session).loadItems()
+        } throws: { error in
+            if case MTPError.malformedData = error { true } else { false }
+        }
+        #expect(!session.isValid)
+    }
+
+    @Test(arguments: [false, true])
+    func `Flat and recursive walks spend their budget only on media`(recursive: Bool) throws {
+        let transport = MockTransport()
+        let session = try makeOpenSession(transport)
+        enqueueU32Array(transport, operation: .getStorageIDs, transactionID: 1, values: [0x0001_0001])
+        if recursive { transport.enqueueResponse(code: .invalidObjectHandle, transactionID: 2) }
+        let listing: UInt32 = recursive ? 3 : 2
+        enqueueU32Array(transport, operation: .getObjectHandles, transactionID: listing, values: [1, 2, 3, 4])
+        enqueueObjectInfo(transport, transactionID: listing + 1, Fixtures.objectInfo(filename: "one.jpg"))
+        enqueueObjectInfo(transport, transactionID: listing + 2, Fixtures.objectInfo(filename: "clip.xml", format: 0x3000))
+        enqueueObjectInfo(transport, transactionID: listing + 3, Fixtures.objectInfo(filename: "two.mp4", format: 0xB982))
+        // No fourth ObjectInfo. Both walks must stop after the second capture.
+
+        let items = try CaptureLibrary(session: session).loadItems(limit: 2)
+
+        #expect(items.map(\.filename) == ["one.jpg", "two.mp4"])
+        #expect(session.isValid)
+    }
+
+    @Test
     func `A rejected sub-folder costs its own contents, not the whole storage`() throws {
         let transport = MockTransport()
         let session = try makeOpenSession(transport)

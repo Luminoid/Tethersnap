@@ -69,9 +69,39 @@ struct FileDatesOnlyFormatTests {
         let fresh = TemporaryFiles.partialURL(for: folder.appendingPathComponent("active.mp4"))
         try Data([3]).write(to: fresh) // being written right now: mtime is new
 
+        _ = await CaptureDateFixer(options: .init(dryRun: true)).fix(folder: folder)
+        #expect(try Data(contentsOf: stale) == Data([2]))
+
         _ = await CaptureDateFixer().fix(folder: folder)
 
         #expect(!FileManager.default.fileExists(atPath: stale.path))
         #expect(FileManager.default.fileExists(atPath: fresh.path))
+    }
+
+    @Test
+    func `Only exact hidden scratch names with a UUID qualify for cleanup`() throws {
+        let folder = try VolumeFixtures.makeRoot("scratch")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let original = folder.appendingPathComponent("movie.mp4")
+        let partial = TemporaryFiles.partialURL(for: original)
+        let rewrite = TemporaryFiles.dateRewriteURL(for: original)
+        #expect(TemporaryFiles.partialURL(for: original) != partial)
+        #expect(TemporaryFiles.dateRewriteURL(for: original) != rewrite)
+        let keep = try VolumeFixtures.populate(folder, [
+            "project.tethersnap-dates.notes", "project.tethersnap-partial",
+            ".movie.tethersnap-dates.mp4", ".movie.mp4.tethersnap-partial",
+            ".tethersnap-partial-bad", ".tethersnap-dates-bad", String(partial.lastPathComponent.dropFirst()),
+            "\(partial.lastPathComponent).jpg", "\(rewrite.lastPathComponent).bak",
+        ])
+        try Data([1]).write(to: partial)
+        try Data([2]).write(to: rewrite)
+        for file in keep + [partial, rewrite] {
+            try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(-3600)], ofItemAtPath: file.path)
+        }
+
+        let removed = TemporaryFiles.reapStale(in: folder)
+
+        #expect(removed == 2)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted() == keep.map(\.lastPathComponent).sorted())
     }
 }

@@ -19,24 +19,49 @@ public extension [CaptureItem] {
     /// names made unique within each subfolder instead, so `100CANON/IMG_0001.JPG`
     /// and `101CANON/IMG_0001.JPG` both keep their own name.
     func exportDestinations(under root: URL, groupedByFolder: Bool) -> [ExportDestination] {
-        guard groupedByFolder else {
-            return map { ExportDestination(item: $0, directory: root) }
+        if groupedByFolder {
+            return GroupedExportNames(self).destinations(for: self, under: root)
         }
-        var resolved = self
-        let indicesByFolder = Dictionary(grouping: indices) { self[$0].exportFolderName }
-        for indices in indicesByFolder.values {
-            let group = indices.map { index in
-                var item = self[index]
-                item.exportFilename = item.filename
-                return item
-            }.resolvingFilenameCollisions()
-            for (offset, index) in indices.enumerated() {
-                resolved[index] = group[offset]
+        return map { ExportDestination(item: $0, directory: root) }
+    }
+}
+
+/// Resolve names against the entire listing before selection, filtering or UI
+/// sorting. Only duplicates need to keep an override of their original name.
+package struct GroupedExportNames: Sendable {
+    private var overrides: [CaptureItem.ID: String] = [:]
+
+    package init(_ items: [CaptureItem]) {
+        // Finder's default filesystem is case insensitive. Group after sanitizing
+        // the folder component, since "A:B" and "A/B" also share a destination.
+        let groups = Dictionary(grouping: items) { $0.exportFolderName?.lowercased() }
+        for group in groups.values where group.count > 1 {
+            let originals = group.sorted(by: Self.precedes).map { item in
+                var original = item
+                original.exportFilename = original.filename
+                return original
+            }
+            for item in originals.resolvingFilenameCollisions() where item.exportFilename != item.filename {
+                overrides[item.id] = item.exportFilename
             }
         }
-        return resolved.map { item in
+    }
+
+    package func destinations(for selection: [CaptureItem], under root: URL) -> [ExportDestination] {
+        selection.map { item in
+            var resolved = item
+            resolved.exportFilename = overrides[item.id] ?? item.filename
             let directory = item.exportFolderName.map { root.appendingPathComponent($0, isDirectory: true) } ?? root
-            return ExportDestination(item: item, directory: directory)
+            return ExportDestination(item: resolved, directory: directory)
+        }
+    }
+
+    private static func precedes(_ left: CaptureItem, _ right: CaptureItem) -> Bool {
+        switch (left.origin, right.origin) {
+        case let (.file(lhs), .file(rhs)): lhs.absoluteString < rhs.absoluteString
+        case let (.ptp(lh, ls), .ptp(rh, rs)): (ls, lh) < (rs, rh)
+        case (.file, .ptp): true
+        case (.ptp, .file): false
         }
     }
 }

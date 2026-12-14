@@ -37,6 +37,10 @@ let package = Package(
             resources: [.process("Resources")]
         ),
         .testTarget(
+            name: "TethersnapAppTests",
+            dependencies: ["TethersnapApp", "TethersnapKit"]
+        ),
+        .testTarget(
             name: "TethersnapKitTests",
             dependencies: ["TethersnapKit"],
             path: "Tests/TethersnapKitTests"

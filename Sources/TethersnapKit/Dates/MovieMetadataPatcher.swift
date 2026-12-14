@@ -26,6 +26,7 @@ enum MovieMetadataPatcher {
         case noMovieBox
         case tooLarge
         case foreignMetadata
+        case openEndedBox
     }
 
     /// Boxes that may follow `moov` without any sample offset depending on
@@ -48,6 +49,8 @@ enum MovieMetadataPatcher {
         let headerSize: UInt64
         /// The whole box, header included.
         let size: UInt64
+        /// A zero size on disk consumes all following bytes, including any newly appended box.
+        let extendsToEnd: Bool
 
         /// Latin-1 never fails, and the ASCII types this code compares against survive it.
         var type: String { String(bytes: typeBytes, encoding: .isoLatin1) ?? "" }
@@ -94,20 +97,24 @@ enum MovieMetadataPatcher {
         var result: [Box] = []
         var position = start
         while position < end {
+            let remaining = end - position
+            guard remaining >= 8 else { throw Failure.malformed }
             let header = try read(position, 8)
             guard header.count == 8 else { throw Failure.malformed }
             var size = UInt64(header.bigEndianUInt32(at: 0))
+            let extendsToEnd = size == 0
             var headerSize: UInt64 = 8
             if size == 1 {
+                guard remaining >= 16 else { throw Failure.malformed }
                 let large = try read(position + 8, 8)
                 guard large.count == 8 else { throw Failure.malformed }
                 size = large.bigEndianUInt64(at: 0)
                 headerSize = 16
-            } else if size == 0 {
-                size = end - position
+            } else if extendsToEnd {
+                size = remaining
             }
-            guard size >= headerSize, position + size <= end else { throw Failure.malformed }
-            result.append(Box(typeBytes: Data(header[4 ..< 8]), offset: position, headerSize: headerSize, size: size))
+            guard size >= headerSize, size <= remaining else { throw Failure.malformed }
+            result.append(Box(typeBytes: Data(header[4 ..< 8]), offset: position, headerSize: headerSize, size: size, extendsToEnd: extendsToEnd))
             position += size
         }
         return result
@@ -184,6 +191,8 @@ enum MovieMetadataPatcher {
             try handle.write(contentsOf: newMoov)
             try handle.write(contentsOf: tailBytes)
         } else {
+            // An open-ended mdat would swallow the appended moov, leaving the movie unreadable.
+            guard tail.last?.extendsToEnd != true else { throw Failure.openEndedBox }
             // Samples follow the old moov, so it stays where it is as free space
             // (same size, so no chunk offset moves) and the new one goes last.
             try handle.seek(toOffset: moov.offset + 4)
@@ -200,6 +209,8 @@ enum MovieMetadataPatcher {
         let seconds = quickTimeSeconds(metadata.creationDate)
         var existingMeta: Box?
         for child in try boxes(in: data) {
+            // The replacement meta is appended after all surviving children.
+            guard !child.extendsToEnd || child.type == "meta" else { throw Failure.openEndedBox }
             switch child.type {
             case "mvhd":
                 try stampTimes(&data, in: child, seconds)
@@ -318,9 +329,10 @@ enum MovieMetadataPatcher {
         var keys: [(namespace: Data, name: Data)] = []
         var position = 8
         for _ in 0 ..< count {
-            guard position + 8 <= body.count else { throw Failure.malformed }
+            let remaining = body.count - position
+            guard remaining >= 8 else { throw Failure.malformed }
             let size = Int(body.bigEndianUInt32(at: position))
-            guard size >= 8, position + size <= body.count else { throw Failure.malformed }
+            guard size >= 8, size <= remaining else { throw Failure.malformed }
             keys.append((slice(body, UInt64(position + 4), 4), slice(body, UInt64(position + 8), UInt64(size - 8))))
             position += size
         }
@@ -377,7 +389,7 @@ enum MovieMetadataPatcher {
     /// short when the range runs past the end.
     static func slice(_ data: Data, _ offset: UInt64, _ count: UInt64) -> Data {
         let start = data.startIndex + Int(min(offset, UInt64(data.count)))
-        let end = data.startIndex + Int(min(offset + count, UInt64(data.count)))
+        let end = start + Int(min(count, UInt64(data.endIndex - start)))
         return Data(data[start ..< end])
     }
 

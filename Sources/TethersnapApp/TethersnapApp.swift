@@ -106,6 +106,8 @@ struct TethersnapApp: App {
                 }
                 .disabled(model.phase != .ready)
 
+                ThumbnailScaleButton(model: model)
+
                 Picker(L10n.sortLabel, selection: Bindable(model).sortOrder) {
                     ForEach(AppModel.SortOrder.allCases) { order in
                         Text(order.displayName).tag(order)
@@ -118,7 +120,7 @@ struct TethersnapApp: App {
                     model.previewSelected()
                 }
                 .keyboardShortcut("y", modifiers: .command)
-                .disabled(model.phase != .ready || model.selectionAnchor == nil)
+                .disabled(model.phase != .ready || model.previewTarget == nil)
             }
         }
 

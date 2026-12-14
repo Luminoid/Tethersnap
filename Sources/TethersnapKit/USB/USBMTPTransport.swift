@@ -159,22 +159,14 @@ public final class USBMTPTransport: MTPTransport {
         var claimedInterface: IOUSBHostInterface?
         do {
             try Self.ensureConfigured(device)
-            let candidate = try Self.findMTPInterface(in: device)
+            let candidate = try Self.findMTPInterface(in: device, deviceID: deviceID)
             let claimed = try Self.claimInterface(on: device, candidate: candidate)
             claimedInterface = claimed
             let pipes = try Self.openPipes(on: claimed, candidate: candidate)
             interface = claimed
             bulkInPipe = pipes.bulkIn
             bulkOutPipe = pipes.bulkOut
-            interfaceSummary = InterfaceSummary(
-                interfaceNumber: candidate.interfaceNumber,
-                interfaceClass: candidate.interfaceClass,
-                interfaceSubclass: candidate.interfaceSubclass,
-                interfaceProtocol: candidate.interfaceProtocol,
-                bulkInAddress: candidate.bulkInAddress,
-                bulkOutAddress: candidate.bulkOutAddress,
-                interruptInAddress: candidate.interruptInAddress
-            )
+            interfaceSummary = candidate
             TethersnapLog.notice(.usb, String(
                 format: "claimed %@ (%04x:%04x) interface #%d class 0x%02X, bulk-in 0x%02X bulk-out 0x%02X",
                 deviceID.name, deviceID.vendorID, deviceID.productID,
@@ -225,7 +217,7 @@ public final class USBMTPTransport: MTPTransport {
             recoverFromStall(after: error)
             throw MTPError.transferFailed(underlying: error)
         }
-        TethersnapLog.debug(.usb, "bulk-out \(TethersnapLog.hexPreview(data))")
+        TethersnapLog.debug(.usb, "bulk-out \(transferred) bytes", private: TethersnapLog.hexPreview(data))
         guard transferred == data.count else {
             throw MTPError.malformedData("bulk-out wrote \(transferred) of \(data.count) bytes")
         }
@@ -244,7 +236,7 @@ public final class USBMTPTransport: MTPTransport {
         }
         // Clamped so an over-reported transfer count can never read past the buffer.
         let data = Data(bytes: buffer.bytes, count: min(transferred, maxLength))
-        TethersnapLog.debug(.usb, "bulk-in \(TethersnapLog.hexPreview(data))")
+        TethersnapLog.debug(.usb, "bulk-in \(data.count) bytes", private: TethersnapLog.hexPreview(data))
         return data
     }
 
@@ -321,16 +313,6 @@ public final class USBMTPTransport: MTPTransport {
 
     // MARK: - USB plumbing
 
-    private struct InterfaceCandidate {
-        let interfaceNumber: Int
-        let interfaceClass: Int
-        let interfaceSubclass: Int
-        let interfaceProtocol: Int
-        let bulkInAddress: Int
-        let bulkOutAddress: Int
-        let interruptInAddress: Int?
-    }
-
     private static func ensureConfigured(_ device: IOUSBHostDevice) throws {
         if device.configurationDescriptor != nil { return }
         let descriptor: UnsafePointer<IOUSBConfigurationDescriptor>
@@ -348,8 +330,8 @@ public final class USBMTPTransport: MTPTransport {
     }
 
     /// Walk the active configuration for an interface with a bulk-in/bulk-out
-    /// pair, preferring still-image (0x06) and vendor-specific (0xFF) classes.
-    private static func findMTPInterface(in device: IOUSBHostDevice) throws -> InterfaceCandidate {
+    /// pair and choose the PTP interface for this device.
+    private static func findMTPInterface(in device: IOUSBHostDevice, deviceID: DeviceID) throws -> InterfaceSummary {
         guard let configuration = device.configurationDescriptor else {
             throw MTPError.claimFailed("device has no active configuration", underlying: nil)
         }
@@ -359,7 +341,7 @@ public final class USBMTPTransport: MTPTransport {
         // from the beginning whenever the iterator was exhausted (flatMap's
         // nil falls into the ?? branch), which spun forever against the real
         // console's descriptors. Never reintroduce a restart path here.
-        var candidates: [InterfaceCandidate] = []
+        var candidates: [InterfaceSummary] = []
         var interfacePointer = IOUSBGetNextInterfaceDescriptor(configuration, nil)
         while let interfaceDescriptor = interfacePointer {
             var bulkIn: Int?
@@ -383,7 +365,7 @@ public final class USBMTPTransport: MTPTransport {
             }
 
             if let bulkIn, let bulkOut {
-                candidates.append(InterfaceCandidate(
+                candidates.append(InterfaceSummary(
                     interfaceNumber: Int(interfaceDescriptor.pointee.bInterfaceNumber),
                     interfaceClass: Int(interfaceDescriptor.pointee.bInterfaceClass),
                     interfaceSubclass: Int(interfaceDescriptor.pointee.bInterfaceSubClass),
@@ -404,10 +386,20 @@ public final class USBMTPTransport: MTPTransport {
             ))
         }
 
-        let preferredClasses = [0x06, 0xFF]
-        let best = candidates.first { preferredClasses.contains($0.interfaceClass) } ?? candidates.first
-        guard let best else { throw MTPError.noMTPInterface }
-        return best
+        return try preferredInterface(in: candidates, for: deviceID)
+    }
+
+    /// Composite cameras may list other bulk interfaces before the still-image
+    /// interface. Only known devices can fall back to a vendor-specific pair.
+    static func preferredInterface(in candidates: [InterfaceSummary], for deviceID: DeviceID) throws -> InterfaceSummary {
+        if let standard = candidates.first(where: { $0.interfaceClass == RegistryKey.stillImageClass }) {
+            return standard
+        }
+        guard DeviceID.known(vendorID: deviceID.vendorID, productID: deviceID.productID) != nil,
+              let vendor = candidates.first(where: { $0.interfaceClass == 0xFF }) else {
+            throw MTPError.noMTPInterface
+        }
+        return vendor
     }
 
     /// How long a claim keeps retrying: interfaces register asynchronously
@@ -438,7 +430,7 @@ public final class USBMTPTransport: MTPTransport {
     /// Claim the candidate interface among the opened device's own children
     /// (never a bus-wide vendor/product match: two identical cameras would be
     /// ambiguous), polling until the deadline.
-    private static func claimInterface(on device: IOUSBHostDevice, candidate: InterfaceCandidate) throws -> IOUSBHostInterface {
+    private static func claimInterface(on device: IOUSBHostDevice, candidate: InterfaceSummary) throws -> IOUSBHostInterface {
         let deadline = Date().addingTimeInterval(claimDeadline)
         var lastError: Error?
         repeat {
@@ -590,7 +582,7 @@ public final class USBMTPTransport: MTPTransport {
     }
 
     private static func openPipes(on interface: IOUSBHostInterface,
-                                  candidate: InterfaceCandidate) throws -> (bulkIn: IOUSBHostPipe, bulkOut: IOUSBHostPipe) {
+                                  candidate: InterfaceSummary) throws -> (bulkIn: IOUSBHostPipe, bulkOut: IOUSBHostPipe) {
         do {
             let bulkIn = try interface.copyPipe(withAddress: candidate.bulkInAddress)
             let bulkOut = try interface.copyPipe(withAddress: candidate.bulkOutAddress)

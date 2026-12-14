@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 
 /// Naming and cleanup of the Finder-invisible temp files Tethersnap writes
@@ -5,27 +6,33 @@ import Foundation
 /// Every in-process failure removes its own temp file; this reaper is for
 /// the ones a killed process left behind.
 public enum TemporaryFiles {
-    static let partialSuffix = ".tethersnap-partial"
-    static let dateRewriteMarker = ".tethersnap-dates"
+    private static let partialPrefix = ".tethersnap-partial-"
+    private static let dateRewritePrefix = ".tethersnap-dates-"
 
-    /// `.<name>.tethersnap-partial` next to `destination`.
+    /// Independent writers never share a partial, even for the same destination.
     static func partialURL(for destination: URL) -> URL {
-        destination.deletingLastPathComponent()
-            .appendingPathComponent(".\(destination.lastPathComponent)\(partialSuffix)")
+        destination.deletingLastPathComponent().appendingPathComponent(partialPrefix + UUID().uuidString, isDirectory: false)
     }
 
-    /// `.<stem>.tethersnap-dates.<ext>` next to `original`; the extension is
-    /// kept because AVAssetExportSession picks the container from it.
     static func dateRewriteURL(for original: URL) -> URL {
-        let ext = original.pathExtension
-        let stem = original.deletingPathExtension().lastPathComponent
-        let name = ext.isEmpty ? ".\(stem)\(dateRewriteMarker)" : ".\(stem)\(dateRewriteMarker).\(ext)"
-        return original.deletingLastPathComponent().appendingPathComponent(name)
+        original.deletingLastPathComponent().appendingPathComponent(dateRewritePrefix + UUID().uuidString, isDirectory: false)
     }
 
-    /// True for a file this module wrote as scratch (enumerations skip them).
-    static func isTemporary(_ filename: String) -> Bool {
-        filename.hasSuffix(partialSuffix) || filename.contains(dateRewriteMarker)
+    /// Legacy names based on a source filename can also name user files.
+    /// Only reclaim names in the exact form this module generates.
+    private static func isTemporary(_ filename: String) -> Bool {
+        for prefix in [partialPrefix, dateRewritePrefix] where filename.hasPrefix(prefix) {
+            let suffix = String(filename.dropFirst(prefix.count))
+            return UUID(uuidString: suffix)?.uuidString == suffix
+        }
+        return false
+    }
+
+    /// A path that became a directory must never be recursively removed.
+    static func remove(_ url: URL) throws {
+        guard Darwin.unlink(url.path) == 0 else {
+            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+        }
     }
 
     /// Delete temp files in `directory` that have not been written to for
@@ -50,7 +57,7 @@ public enum TemporaryFiles {
                   let name = values.name, isTemporary(name),
                   let modified = values.contentModificationDate, modified < cutoff else { continue }
             do {
-                try fileManager.removeItem(at: url)
+                try remove(url)
                 removed += 1
                 TethersnapLog.notice(.library, "removed a stale temp file left by an earlier run", private: url.path)
             } catch {

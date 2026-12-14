@@ -1,4 +1,5 @@
 import Foundation
+import os
 import Testing
 @testable import TethersnapKit
 
@@ -90,10 +91,126 @@ struct DownloadWriterTests {
         #expect(!produced)
 
         // A file-backed item of that size has an exact size, so the 1-byte copy is stale.
-        let fileResult = try DownloadWriter.write(makeItem(size: Int64(UInt32.max)), to: directory, skipExisting: true, cancelToken: nil, progress: nil) { sink in
-            try sink(Data([0xBB]))
+        #expect(throws: DownloadWriter.SizeMismatch.self) {
+            try DownloadWriter.write(makeItem(size: Int64(UInt32.max)), to: directory, skipExisting: true, cancelToken: nil, progress: nil) { sink in
+                try sink(Data([0xBB]))
+            }
         }
-        #expect(!fileResult.skippedExisting)
+        #expect(try Data(contentsOf: result.url) == Data([0xAA]))
+    }
+
+    @Test(arguments: [true, false])
+    func `A directory is never a matching file or a replaceable destination`(skipExisting: Bool) throws {
+        let directory = try makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let child = directory.appendingPathComponent("shot.jpg/notes")
+        try FileManager.default.createDirectory(at: child.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data([1]).write(to: child)
+        let item = CaptureItem(handle: 1, storageID: 1, filename: "shot.jpg", kind: .image, sizeInBytes: Int64(UInt32.max), date: nil)
+
+        #expect(throws: CocoaError.self) {
+            try DownloadWriter.write(item, to: directory, skipExisting: skipExisting, cancelToken: nil, progress: nil) { _ in
+                Issue.record("The writer should refuse the directory before requesting any bytes")
+            }
+        }
+
+        #expect(try Data(contentsOf: child) == Data([1]))
+    }
+
+    @Test
+    func `A directory created during a transfer survives the final move`() throws {
+        let directory = try makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let child = directory.appendingPathComponent("shot.jpg/notes")
+
+        #expect(throws: (any Error).self) {
+            try DownloadWriter.write(makeItem(size: 1), to: directory, skipExisting: false, cancelToken: nil, progress: nil) { sink in
+                try sink(Data([1]))
+                try FileManager.default.createDirectory(at: child.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try Data([2]).write(to: child)
+            }
+        }
+
+        #expect(try Data(contentsOf: child) == Data([2]))
+        #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path) == ["shot.jpg"])
+    }
+
+    @Test
+    func `A symbolic link cannot be skipped or overwritten`() throws {
+        let directory = try makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let target = directory.appendingPathComponent("original")
+        try Data([1]).write(to: target)
+        let link = directory.appendingPathComponent("shot.jpg")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: target)
+
+        #expect(throws: CocoaError.self) {
+            try DownloadWriter.write(makeItem(size: 1), to: directory, skipExisting: true, cancelToken: nil, progress: nil) { _ in
+                Issue.record("A link should fail the destination check")
+            }
+        }
+
+        #expect(try FileManager.default.destinationOfSymbolicLink(atPath: link.path) == target.path)
+        #expect(try Data(contentsOf: target) == Data([1]))
+    }
+
+    @Test(arguments: [0, 2, 6])
+    func `A short or grown source leaves the old export intact`(count: Int) throws {
+        let directory = try makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let target = directory.appendingPathComponent("shot.jpg")
+        try Data([0xAA]).write(to: target)
+
+        let failure = #expect(throws: DownloadWriter.SizeMismatch.self) {
+            try DownloadWriter.write(makeItem(size: 4), to: directory, skipExisting: true, cancelToken: nil, progress: nil) { sink in
+                try sink(Data(repeating: 0xBB, count: count))
+            }
+        }
+
+        #expect(failure?.localizedDescription.contains("shot.jpg") == true)
+        #expect(try Data(contentsOf: target) == Data([0xAA]))
+        #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path) == ["shot.jpg"])
+    }
+
+    @Test(arguments: [Int64(0), Int64(UInt32.max)])
+    func `An unknown PTP size permits a complete stream of arbitrary length`(size: Int64) throws {
+        let directory = try makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let item = CaptureItem(handle: 1, storageID: 1, filename: "shot.jpg", kind: .image, sizeInBytes: size, date: nil)
+
+        let result = try DownloadWriter.write(item, to: directory, skipExisting: false, cancelToken: nil, progress: nil) { sink in
+            try sink(Data([1, 2]))
+        }
+
+        #expect(try Data(contentsOf: result.url) == Data([1, 2]))
+        // A zero-byte local file has an exact size.
+        #expect(throws: DownloadWriter.SizeMismatch.self) {
+            try DownloadWriter.write(makeItem(size: 0), to: directory, skipExisting: true, cancelToken: nil, progress: nil) { sink in
+                try sink(Data([3]))
+            }
+        }
+    }
+
+    @Test
+    func `Invalid names and file origins stay out of public logs`() throws {
+        let directory = try makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let name = "private-sentinel.jpg"
+        let file = directory.appendingPathComponent(name)
+        var item = CaptureItem(origin: .file(file), filename: name, kind: .image, sizeInBytes: 1, date: nil)
+        item.exportFilename = "sub/\(name)"
+        let entries = OSAllocatedUnfairLock<[TethersnapLogEntry]>(initialState: [])
+
+        let capture: @Sendable (TethersnapLogEntry) -> Void = { entry in entries.withLock { $0.append(entry) } }
+        #expect(throws: CaptureSourceError.self) {
+            try TethersnapLog.withScopedConfiguration(minimumLevel: .debug, handler: capture) {
+                try DownloadWriter.write(item, to: directory, skipExisting: false, cancelToken: nil, progress: nil) { _ in }
+            }
+        }
+
+        let logs = entries.withLock { $0 }
+        #expect(logs.contains { $0.privateDetail?.contains(name) == true })
+        #expect(!logs.contains { $0.message.contains(name) })
     }
 
     @Test

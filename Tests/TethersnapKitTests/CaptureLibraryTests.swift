@@ -322,21 +322,27 @@ struct CaptureLibraryTests {
         #expect(items[1].filename == "2026082917051200-CAFE.jpg")
     }
 
-    @Test
-    func `thumbnailPayload prefers GetThumb, falls back to a partial prefix, and skips videos`() throws {
+    @Test(arguments: [CaptureItem.Kind.image, .video])
+    func `thumbnailPayload prefers GetThumb for photos and videos`(kind: CaptureItem.Kind) throws {
         // Device thumbnail available: GetThumb wins and the payload is complete.
         let thumbTransport = MockTransport()
         let thumbSession = try makeOpenSession(thumbTransport)
         thumbTransport.enqueueDataTransaction(
             operation: PTPOperationCode.getThumb.rawValue, transactionID: 1, payload: Data([0xFF, 0xD8])
         )
-        let thumbItem = CaptureItem(handle: 1, storageID: 1, filename: "a.jpg", kind: .image, sizeInBytes: 9999, thumbSizeInBytes: 2, date: nil)
+        let filename = kind == .video ? "a.mp4" : "a.jpg"
+        let thumbItem = CaptureItem(handle: 1, storageID: 1, filename: filename, kind: kind, sizeInBytes: 5_000_000, thumbSizeInBytes: 2, date: nil)
         let thumb = try #require(try CaptureLibrary(session: thumbSession).thumbnailPayload(
             for: thumbItem, deviceOffersThumbnails: true, deviceOffersPartialObject: true
         ))
         #expect(thumb.data == Data([0xFF, 0xD8]))
         #expect(thumb.isComplete)
+        let thumbCommand = try PTPContainerHeader.decode(#require(thumbTransport.written.last))
+        #expect(thumbCommand.code == PTPOperationCode.getThumb.rawValue)
+    }
 
+    @Test
+    func `thumbnailPayload only fetches prefixes for images`() throws {
         // No GetThumb: a screenshot uses a bounded GetPartialObject prefix.
         let prefixTransport = MockTransport()
         let prefixSession = try makeOpenSession(prefixTransport)

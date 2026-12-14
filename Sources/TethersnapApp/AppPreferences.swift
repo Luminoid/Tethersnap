@@ -8,6 +8,7 @@ import TethersnapKit
 enum AppPreferences {
     private static let lastExportFolderKey = "lastExportFolderPath"
     private static let viewModeKey = "viewMode"
+    private static let fillThumbnailsKey = "fillThumbnails"
     private static let openedFoldersKey = "openedFolderPaths"
 
     private static var defaults: UserDefaults { .standard }
@@ -38,6 +39,15 @@ enum AppPreferences {
 
     static func saveViewMode(_ mode: AppModel.ViewMode) {
         defaults.set(mode.rawValue, forKey: viewModeKey)
+    }
+
+    /// An unset Boolean is false, so a new installation fits the whole image.
+    static func fillThumbnails(in store: UserDefaults = .standard) -> Bool {
+        store.bool(forKey: fillThumbnailsKey)
+    }
+
+    static func saveFillThumbnails(_ fill: Bool, in store: UserDefaults = .standard) {
+        store.set(fill, forKey: fillThumbnailsKey)
     }
 
     // MARK: - Opened folders

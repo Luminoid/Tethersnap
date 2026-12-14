@@ -49,6 +49,24 @@ struct ExportDestinationTests {
     }
 
     @Test
+    func `Grouped names survive separate selections and reserve existing suffixes across equivalent folders`() {
+        let items = [
+            item("shot.jpg", handle: 9, storage: 1, folder: "A:B"),
+            item("SHOT.JPG", handle: 2, storage: 2, folder: "a/b"),
+            item("shot-2.jpg", handle: 4, storage: 2, folder: "A-B"),
+        ].resolvingFilenameCollisions()
+        let reversed = Array(items.reversed())
+        let names = GroupedExportNames(reversed)
+
+        let separate = items.flatMap { names.destinations(for: [$0], under: Self.root) }
+        let together = reversed.exportDestinations(under: Self.root, groupedByFolder: true)
+
+        #expect(separate.map(\.item.exportFilename) == ["shot.jpg", "SHOT-3.JPG", "shot-2.jpg"])
+        #expect(separate == Array(together.reversed()))
+        #expect(Set(separate.map { $0.directory.path.lowercased() }).count == 1)
+    }
+
+    @Test
     func `Folder names become directory names the Finder can show`() {
         #expect(CaptureItem.exportFolderComponent("Animal Crossing: New Horizons") == "Animal Crossing - New Horizons")
         #expect(CaptureItem.exportFolderComponent("Zelda:TOTK") == "Zelda-TOTK")

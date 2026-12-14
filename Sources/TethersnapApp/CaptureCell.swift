@@ -14,47 +14,25 @@ struct CaptureCell: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Layout.spacingSmall) {
-            ZStack {
-                RoundedRectangle(cornerRadius: Layout.cornerRadius)
-                    .fill(.quaternary)
-                    .aspectRatio(Layout.thumbnailAspectRatio, contentMode: .fit)
-                if let thumbnail {
-                    Image(nsImage: thumbnail)
-                        .resizable()
-                        .aspectRatio(contentMode: .fit)
-                        .clipShape(RoundedRectangle(cornerRadius: Layout.cornerRadius))
-                } else {
-                    Image(systemName: item.kind == .video ? "film" : "photo")
-                        .font(.system(size: Layout.iconPlaceholder))
-                        .foregroundStyle(.secondary)
-                        .accessibilityHidden(true)
+            CaptureThumbnail(thumbnail: thumbnail, isVideo: item.kind == .video, contentMode: model.fillThumbnails ? .fill : .fit)
+                .overlay {
+                    if isSelected {
+                        RoundedRectangle(cornerRadius: Layout.cornerRadius)
+                            .strokeBorder(Color.accentColor, lineWidth: Layout.selectionLineWidth)
+                    } else if isHovering {
+                        RoundedRectangle(cornerRadius: Layout.cornerRadius)
+                            .strokeBorder(.tertiary, lineWidth: Layout.hoverLineWidth)
+                    }
                 }
-                if item.kind == .video {
-                    Image(systemName: "play.circle.fill")
-                        .font(.system(size: Layout.iconMedium))
-                        .foregroundStyle(Layout.overlayGlyphColor.opacity(Layout.badgeOpacity))
-                        .shadow(radius: Layout.badgeShadowRadius)
-                        .accessibilityHidden(true)
+                .overlay(alignment: .topLeading) {
+                    if isSelected {
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.system(size: Layout.iconSmall))
+                            .foregroundStyle(Layout.overlayGlyphColor, Color.accentColor)
+                            .padding(Layout.spacingXS)
+                            .accessibilityHidden(true)
+                    }
                 }
-            }
-            .overlay {
-                if isSelected {
-                    RoundedRectangle(cornerRadius: Layout.cornerRadius)
-                        .strokeBorder(Color.accentColor, lineWidth: Layout.selectionLineWidth)
-                } else if isHovering {
-                    RoundedRectangle(cornerRadius: Layout.cornerRadius)
-                        .strokeBorder(.tertiary, lineWidth: Layout.hoverLineWidth)
-                }
-            }
-            .overlay(alignment: .topLeading) {
-                if isSelected {
-                    Image(systemName: "checkmark.circle.fill")
-                        .font(.system(size: Layout.iconSmall))
-                        .foregroundStyle(Layout.overlayGlyphColor, Color.accentColor)
-                        .padding(Layout.spacingXS)
-                        .accessibilityHidden(true)
-                }
-            }
             VStack(alignment: .leading, spacing: Layout.spacingXXS) {
                 Text(item.date.map { $0.formatted(date: .abbreviated, time: .shortened) } ?? item.filename)
                     .font(.caption)
@@ -91,7 +69,10 @@ struct CaptureCell: View {
             }
         }
         .task(id: ThumbnailRequest(id: item.id, generation: model.thumbnailGeneration)) {
-            thumbnail = await model.thumbnail(for: item)
+            thumbnail = nil
+            let image = await model.thumbnail(for: item)
+            guard !Task.isCancelled else { return }
+            thumbnail = image
         }
         .help(item.filename)
         .accessibilityElement(children: .combine)
@@ -99,5 +80,39 @@ struct CaptureCell: View {
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityAction(named: Text(L10n.preview)) { model.preview(item) }
         .accessibilityAction(named: Text(L10n.menuExport)) { onExport() }
+    }
+}
+
+/// The frame sets the row height. Loading a portrait image must not resize the grid.
+struct CaptureThumbnail: View {
+    let thumbnail: NSImage?
+    let isVideo: Bool
+    let contentMode: ContentMode
+
+    var body: some View {
+        Color.clear
+            .aspectRatio(Layout.thumbnailAspectRatio, contentMode: .fit)
+            .overlay {
+                if let thumbnail {
+                    Image(nsImage: thumbnail)
+                        .resizable()
+                        .aspectRatio(contentMode: contentMode)
+                } else {
+                    Image(systemName: isVideo ? "film" : "photo")
+                        .font(.system(size: Layout.iconPlaceholder))
+                        .foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: Layout.cornerRadius))
+            .overlay {
+                if isVideo, thumbnail != nil {
+                    Image(systemName: "play.circle.fill")
+                        .font(.system(size: Layout.iconMedium))
+                        .foregroundStyle(Layout.overlayGlyphColor.opacity(Layout.badgeOpacity))
+                        .shadow(radius: Layout.badgeShadowRadius)
+                        .accessibilityHidden(true)
+                }
+            }
     }
 }

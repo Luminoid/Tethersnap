@@ -23,7 +23,7 @@ struct ImageDateWriterTests {
         #expect(try Self.pixelBytes(at: url) == before)
         let readBack = try #require(try ImageDateWriter.embeddedDate(at: url))
         #expect(abs(readBack.timeIntervalSince(date)) < 1)
-        #expect(!FileManager.default.fileExists(atPath: directory.appendingPathComponent(".2026083012345600-CAFE.jpg.tethersnap-dates").path))
+        #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path) == [url.lastPathComponent])
     }
 
     @Test

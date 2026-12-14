@@ -9,7 +9,8 @@ extension AppModel {
         let dragged = selection.contains(item.id) && selectedItems.count > 1
             ? selectedItems
             : [item]
-        return DraggedCapture(items: dragged, service: service, groupedByFolder: viewMode == .byFolder)
+        let request = SourceService.ExportRequest(items: dragged, generation: openGeneration, groupedByFolder: dragged.count > 1 && viewMode == .byFolder)
+        return DraggedCapture(request: request, service: service)
     }
 
     /// ⌘⇧E / File-menu / toolbar primary action: straight to the remembered
@@ -18,16 +19,19 @@ extension AppModel {
     func exportCommand() {
         let targets = exportTargets
         guard phase == .ready, !isExporting, !isPickingFolder, !targets.isEmpty else { return }
+        let request = SourceService.ExportRequest(items: targets, generation: openGeneration, groupedByFolder: viewMode == .byFolder)
         runUIAction { model in
             if let folder = model.rememberedExportFolder {
-                if await SourceService.existingDirectories(among: [folder]).contains(folder.path) {
-                    model.beginExport(targets, to: folder)
+                let exists = await SourceService.existingDirectories(among: [folder]).contains(folder.path)
+                guard model.canExport(request) else { return }
+                if exists {
+                    model.beginExport(request, to: folder)
                     return
                 }
                 TethersnapLog.notice(.app, "the remembered export folder is gone; asking for one")
                 model.clearRememberedFolder()
             }
-            await model.pickExportFolder(for: targets)
+            await model.pickExportFolder(for: request)
         }
     }
 
@@ -35,39 +39,35 @@ extension AppModel {
     func chooseExportFolder(for targets: [CaptureItem], forPhotos: Bool = false) {
         let targets = forPhotos ? targets.filter(\.isLocalWebM) : targets
         guard phase == .ready, !isExporting, !isPickingFolder, !targets.isEmpty else { return }
-        runUIAction { await $0.pickExportFolder(for: targets, forPhotos: forPhotos) }
+        let request = SourceService.ExportRequest(items: targets, generation: openGeneration, groupedByFolder: viewMode == .byFolder)
+        runUIAction { await $0.pickExportFolder(for: request, forPhotos: forPhotos) }
     }
 
-    private func pickExportFolder(for targets: [CaptureItem], forPhotos: Bool = false) async {
+    private func canExport(_ request: SourceService.ExportRequest) -> Bool {
+        !Task.isCancelled && phase == .ready && !isExporting && request.generation == openGeneration
+    }
+
+    private func pickExportFolder(for request: SourceService.ExportRequest, forPhotos: Bool = false) async {
+        guard canExport(request) else { return }
         let initial = rememberedExportFolder ?? TethersnapDefaults.exportFolder
-        let message = viewMode == .byFolder ? L10n.exportPanelMessageByFolder : L10n.exportPanelMessage
+        let message = request.groupedByFolder ? L10n.exportPanelMessageByFolder : L10n.exportPanelMessage
         guard let url = await pickFolder(
             initial: initial, message: message, prompt: L10n.exportPanelPrompt, canCreateDirectories: true
         ) else { return }
-        beginExport(targets, to: url, forPhotos: forPhotos)
+        beginExport(request, to: url, forPhotos: forPhotos)
     }
 
-    func beginExport(_ itemsToExport: [CaptureItem], to directory: URL, forPhotos: Bool = false) {
-        guard !isExporting else { return }
+    private func beginExport(_ request: SourceService.ExportRequest, to directory: URL, forPhotos: Bool = false) {
+        guard canExport(request) else { return }
         exportTask = Task { [weak self] in
-            await self?.export(itemsToExport, to: directory, forPhotos: forPhotos)
+            await self?.export(request, to: directory, forPhotos: forPhotos)
         }
     }
 
-    /// The layout follows the view: All Items writes everything into
-    /// `directory`, Group by Folder writes one subfolder per source folder.
-    func export(_ requested: [CaptureItem], to directory: URL, forPhotos: Bool) async {
-        // PTP handles are session-scoped: anything the open source no longer
-        // lists (an unplug and replug while the folder panel was up) is dropped
-        // rather than sent as a stale handle.
-        let currentIDs = Set(items.map(\.id))
-        let itemsToExport = requested.filter { currentIDs.contains($0.id) }
-        if itemsToExport.count < requested.count {
-            TethersnapLog.notice(.app, "dropping \(requested.count - itemsToExport.count) items the open source no longer lists")
-        }
-        guard !itemsToExport.isEmpty, !isExporting else { return }
-        let groupedByFolder = viewMode == .byFolder
-        let destinations = itemsToExport.exportDestinations(under: directory, groupedByFolder: groupedByFolder)
+    func export(_ request: SourceService.ExportRequest, to directory: URL, forPhotos: Bool) async {
+        guard canExport(request) else { return }
+        let itemsToExport = request.items
+        let groupedByFolder = request.groupedByFolder
         TethersnapLog.notice(.app, "exporting \(itemsToExport.count) items\(groupedByFolder ? " into one subfolder per source folder" : "")", private: directory.path)
         exportProgress = ExportProgress(completed: 0, total: itemsToExport.count, currentFraction: 0)
         exportSummary = nil
@@ -103,9 +103,10 @@ extension AppModel {
 
         let usbSource = activeSource.flatMap { $0.kind.isUSB ? $0 : nil }
         do {
-            let outcome = try await service.download(destinations, forPhotos: forPhotos, cancelToken: token) { completed, fraction in
+            let outcome = try await service.download(request, to: directory, forPhotos: forPhotos, cancelToken: token) { completed, fraction in
                 progressContinuation.yield((completed, fraction))
             }
+            guard request.generation == openGeneration else { return }
             TethersnapLog.notice(
                 .app,
                 "export \(outcome.cancelled ? "cancelled" : "finished"): \(outcome.saved) saved, \(outcome.skipped) skipped of \(itemsToExport.count)"
@@ -120,6 +121,7 @@ extension AppModel {
                 // reopen clears the summaries, so this one is set after it.
                 if let usbSource {
                     await open(usbSource)
+                    guard openGeneration == request.generation + 1 else { return }
                 }
                 exportSummary = summary
             } else {
@@ -129,7 +131,11 @@ extension AppModel {
                     folder: directory
                 )
             }
+        } catch is CancellationError {
+            // A superseded request never started a transfer.
+            return
         } catch {
+            guard request.generation == openGeneration else { return }
             TethersnapLog.error(.app, "export failed", error: error)
             let summary = ExportSummary(message: L10n.exportFailed(error.localizedDescription), folder: nil)
             // A transfer failure mid-object desynchronizes exactly like a
@@ -137,6 +143,7 @@ extension AppModel {
             if let usbSource {
                 if case MTPError.deviceResponse = error {} else {
                     await open(usbSource)
+                    guard openGeneration == request.generation + 1 else { return }
                 }
             }
             exportSummary = summary

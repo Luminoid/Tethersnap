@@ -1,12 +1,40 @@
+import AVFoundation
 import CoreGraphics
 import Foundation
 import ImageIO
+import os
 import Testing
 import UniformTypeIdentifiers
 @testable import TethersnapKit
 
 @Suite("Volume capture source")
 struct VolumeCaptureSourceTests {
+    @Test
+    func `Folder and volume names and failed reads stay in private log fields`() throws {
+        let marker = "private-volume-sentinel"
+        let root = try VolumeFixtures.makeRoot(marker)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let filename = "\(marker).jpg"
+        let file = root.appendingPathComponent(filename)
+        let item = CaptureItem(origin: .file(file), filename: filename, kind: .image, sizeInBytes: 1, date: nil)
+        let entries = OSAllocatedUnfairLock<[TethersnapLogEntry]>(initialState: [])
+        let capture: @Sendable (TethersnapLogEntry) -> Void = { entry in entries.withLock { $0.append(entry) } }
+
+        try TethersnapLog.withScopedConfiguration(minimumLevel: .debug, handler: capture) {
+            for descriptor in [CaptureSourceDescriptor.folder(root), .volume(root, name: marker, uuid: nil)] {
+                let source = try VolumeCaptureSource(root: root, descriptor: descriptor)
+                _ = try source.loadItems()
+                #expect(throws: CaptureSourceError.self) { try source.imageData(for: item) }
+                source.close()
+            }
+            _ = [item, item].resolvingFilenameCollisions()
+        }
+
+        let logs = entries.withLock { $0 }
+        #expect(logs.contains { $0.privateDetail?.contains(filename) == true })
+        #expect(!logs.contains { $0.message.contains(marker) })
+    }
+
     @Test
     func `A PS5 drive lists its captures by game and ignores everything else`() throws {
         let root = try VolumeFixtures.makeRoot("ps5")
@@ -231,6 +259,54 @@ struct VolumeCaptureSourceTests {
         #expect(decoded.width == bound)
 
         #expect(try source.thumbnailPayload(for: video) == nil)
+    }
+
+    @Test
+    func `A short QuickTime clip gets a native grid frame`() async throws {
+        let root = try VolumeFixtures.makeRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        try await VideoDateWriterTests.writeMovie(at: root.appendingPathComponent("short.mov"), fileType: .mov, codec: .jpeg)
+
+        let source = try VolumeCaptureSource(root: root)
+        let item = try #require(try source.loadItems().first)
+        let payload = try #require(try source.thumbnailPayload(for: item))
+
+        #expect(payload.isComplete)
+        #expect(payload.data.starts(with: [0xFF, 0xD8]))
+    }
+
+    @Test(.enabled(if: WebMTools.executable("ffmpeg") != nil))
+    func `A short portrait WebM gets a bounded JPEG without changing the original`() throws {
+        let root = try VolumeFixtures.makeRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let url = root.appendingPathComponent("Test clip.WEBM")
+        let generator = Process()
+        let ffmpeg = try #require(WebMTools.executable("ffmpeg"))
+        generator.executableURL = ffmpeg
+        generator.arguments = ["-nostdin", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=360x640", "-frames:v", "1", "-c:v", "libvpx-vp9", url.path]
+        try generator.run()
+        generator.waitUntilExit()
+        try #require(generator.terminationStatus == 0)
+        let original = try Data(contentsOf: url)
+
+        let source = try VolumeCaptureSource(root: root)
+        let item = try #require(try source.loadItems().first)
+        let payload = try #require(try source.thumbnailPayload(for: item))
+        let image = try #require(CGImageSourceCreateWithData(payload.data as CFData, nil).flatMap { CGImageSourceCreateImageAtIndex($0, 0, nil) })
+
+        #expect(payload.isComplete)
+        #expect(payload.data.starts(with: [0xFF, 0xD8]))
+        #expect(image.height == VolumeThumbnailer.maxPixelSize)
+        #expect(image.width * 16 == image.height * 9)
+        #expect(try Data(contentsOf: url) == original)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: root.path) == [url.lastPathComponent])
+    }
+
+    @Test
+    func `A missing tool or expired deadline leaves a WebM placeholder`() {
+        let url = URL(fileURLWithPath: "/missing.webm")
+        #expect(VolumeThumbnailer.webMThumbnail(at: url, ffmpeg: nil) == nil)
+        #expect(VolumeThumbnailer.webMThumbnail(at: url, ffmpeg: URL(fileURLWithPath: "/usr/bin/true"), timeout: .zero) == nil)
     }
 
     private static func writePNG(width: Int, height: Int, to url: URL) throws {

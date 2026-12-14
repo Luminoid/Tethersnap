@@ -16,7 +16,8 @@ public struct ThumbnailPayload: Sendable {
 /// Result of one `download` call.
 public struct DownloadResult: Sendable {
     public let url: URL
-    /// True when an existing same-size file was kept instead of re-downloading.
+    /// True when the export kept an existing file. Originals match by size
+    /// when known, while converted clips only need a nonempty destination.
     public let skippedExisting: Bool
 
     public init(url: URL, skippedExisting: Bool) {

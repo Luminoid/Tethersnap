@@ -39,6 +39,8 @@
 "view.label" = "View";
 "view.all" = "All Items";
 "view.by_folder" = "Group by Folder";
+"view.scale_thumbnails_to_fit" = "Scale Thumbnails to Fit";
+"view.scale_thumbnails_to_fill" = "Scale Thumbnails to Fill";
 "help.view_mode" = "Show one grid, or a section per folder; exports follow it (one folder, or a subfolder per folder)";
 "group.other" = "Other";
 

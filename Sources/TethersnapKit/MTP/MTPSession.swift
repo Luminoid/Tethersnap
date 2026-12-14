@@ -159,8 +159,8 @@ public final class MTPSession {
     }
 
     /// GetPartialObject: up to `maxBytes` of the object starting at `offset`.
-    /// In the Switch 2's supported set; used to fetch image prefixes for
-    /// thumbnailing when the responder offers no GetThumb.
+    /// Some cameras support this fallback for images without GetThumb.
+    /// The Switch 2 supplies GetThumb but does not offer GetPartialObject.
     public func partialObject(for handle: UInt32, offset: UInt32 = 0, maxBytes: UInt32) throws -> Data {
         var payload = Data()
         _ = try transaction(.getPartialObject, parameters: [handle, offset, maxBytes], dataSink: { payload.append($0) })
@@ -225,7 +225,15 @@ public final class MTPSession {
             }
         }
 
-        var reader = PTPContainerReader(transport: transport, chunkSize: readChunkSize, timeout: dataTimeout)
+        // Metadata and thumbnails are accumulated by their sinks. Only full
+        // object transfers may exceed the in-memory dataset limit.
+        let dataLimit: Int? = switch operation {
+        case .getObject: nil
+        case .getPartialObject where parameters.count >= 3:
+            min(Int(parameters[2]), PTPContainerReader.maxBufferedPayload)
+        default: PTPContainerReader.maxBufferedPayload
+        }
+        var reader = PTPContainerReader(transport: transport, chunkSize: readChunkSize, timeout: dataTimeout, dataLimit: dataLimit)
         var strayEvents = 0
         while true {
             let (header, payload) = try reader.next(dataSink: countingSink, responseTimeout: responseTimeout)

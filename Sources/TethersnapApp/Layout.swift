@@ -12,7 +12,7 @@ enum Layout {
     static let spacingXL: CGFloat = 20
 
     static let thumbnailSide: CGFloat = 200
-    /// Cell placeholder shape; console captures are 16:9, camera frames letterbox into it.
+    /// Fixed grid frame shared by fit, fill and placeholder thumbnails.
     static let thumbnailAspectRatio: CGFloat = 16 / 9
     static let cornerRadius: CGFloat = 8
     static let selectionLineWidth: CGFloat = 3

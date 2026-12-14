@@ -62,6 +62,24 @@ enum VolumeThumbnailer {
         return result.withLock { $0 }
     }
 
+    /// Read just the first frame so even sub-second clips have a thumbnail.
+    /// No temporary files, conversion, or ffprobe installation needed.
+    static func webMThumbnail(at url: URL, ffmpeg: URL? = WebMTools.executable("ffmpeg"), timeout: Duration = .seconds(3)) -> Data? {
+        guard let ffmpeg, !Task.isCancelled else { return nil }
+        let scale = "scale='min(iw,\(maxPixelSize))':'min(ih,\(maxPixelSize))':force_original_aspect_ratio=decrease"
+        let arguments = ["-nostdin", "-v", "error"] + WebMTools.inputOptions
+            + ["-i", url.path, "-map", "0:v:0", "-frames:v", "1", "-vf", scale, "-c:v", "mjpeg", "-q:v", "4", "-f", "image2pipe", "pipe:1"]
+        do {
+            let jpeg = try WebMTools.run(ffmpeg, arguments: arguments, job: .thumbnail(deadline: .now + timeout))
+            return jpeg.isEmpty ? nil : jpeg
+        } catch is CancellationError {
+            return nil
+        } catch {
+            TethersnapLog.debug(.volume, "no WebM thumbnail", private: url.path, error: error)
+            return nil
+        }
+    }
+
     /// Encode through an opaque redraw: ImageIO thumbnails are premultiplied
     /// RGBA even from opaque sources, and the JPEG encoder warns
     /// (`AlphaPremulLast`) and wastes a channel unless the alpha is dropped first.

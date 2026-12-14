@@ -66,6 +66,8 @@ enum L10n {
     static var viewAll: String { localized("view.all") }
     static var viewByFolder: String { localized("view.by_folder") }
     static var helpViewMode: String { localized("help.view_mode") }
+    static var scaleThumbnailsToFit: String { localized("view.scale_thumbnails_to_fit") }
+    static var scaleThumbnailsToFill: String { localized("view.scale_thumbnails_to_fill") }
     static var groupOther: String { localized("group.other") }
 
     // MARK: - Toolbar and menus

@@ -39,6 +39,8 @@
 "view.label" = "视图";
 "view.all" = "全部内容";
 "view.by_folder" = "按文件夹分组";
+"view.scale_thumbnails_to_fit" = "完整显示缩略图";
+"view.scale_thumbnails_to_fill" = "缩放缩略图以填满画框";
 "help.view_mode" = "显示为单个网格，或按文件夹分区显示；导出随之（放入一个文件夹，或每个文件夹一个子文件夹）";
 "group.other" = "其他";
 
