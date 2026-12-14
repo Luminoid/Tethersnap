@@ -59,8 +59,11 @@ public struct CaptureItem: Identifiable, Sendable, Equatable {
         if case let .file(url) = origin { url } else { nil }
     }
 
-    /// Camera RAW (CR3, NEF, ARW, DNG, …): previewable through ImageIO, but
-    /// its bytes are never rewritten.
+    /// A WebM clip that can be read directly from a volume or folder.
+    public var isLocalWebM: Bool {
+        kind == .video && fileURL != nil && Self.fileExtension(of: filename) == "webm"
+    }
+
     /// `folderName` as a directory name an export can create: `/` and `:`
     /// (which the Finder would show as `/`) become `-`, whitespace collapses,
     /// leading dots go (they would hide the folder); nil when nothing usable
@@ -80,6 +83,8 @@ public struct CaptureItem: Identifiable, Sendable, Equatable {
         return cleaned.isEmpty ? nil : cleaned
     }
 
+    /// Camera RAW (CR3, NEF, ARW, DNG, …): previewable through ImageIO, but
+    /// its bytes are never rewritten.
     public var isRawImage: Bool {
         kind == .image && Self.rawExtensions.contains(Self.fileExtension(of: filename))
     }

@@ -14,11 +14,9 @@ struct ContentView: View {
         }
         .frame(minWidth: Layout.windowMinWidth, minHeight: Layout.windowMinHeight)
         .task { model.start() }
-        // PTP items: the custom sheet (their bytes are fetched on demand).
         .sheet(item: $model.previewItem) { item in
             PreviewSheet(item: item)
         }
-        // File-backed items: Quick Look plays videos and renders RAW natively.
         .quickLookPreview($model.quickLookURL)
         .sheet(isPresented: $model.dateFixSheetPresented) {
             DateFixSheet()

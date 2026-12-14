@@ -81,6 +81,10 @@ struct CaptureCell: View {
         .contextMenu {
             Button(L10n.preview) { model.preview(item) }
             Button(L10n.menuExport) { onExport() }
+            if item.isLocalWebM {
+                Button(L10n.exportWebMForPhotos) { model.chooseExportFolder(for: [item], forPhotos: true) }
+                    .disabled(model.phase != .ready || model.isExporting || model.isPickingFolder)
+            }
             if let url = item.fileURL {
                 Divider()
                 Button(L10n.showItemInFinder) { model.revealInFinder(url) }

@@ -2,9 +2,7 @@ import AppKit
 import SwiftUI
 import TethersnapKit
 
-/// Preview for a PTP item, whose bytes live on the device: images are
-/// fetched and downsampled on demand, videos have nothing to show until they
-/// are exported. File-backed items use Quick Look instead (see `ContentView`).
+/// Displays a WebM clip from disk or previews a capture from a PTP device.
 struct PreviewSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -18,11 +16,19 @@ struct PreviewSheet: View {
 
     @State private var state: LoadState = .loading
     @State private var attempt = 0
+    @State private var webMFailed = false
 
     var body: some View {
         VStack(spacing: Layout.spacingMedium) {
             Group {
-                if item.kind == .video {
+                if let url = item.fileURL {
+                    if webMFailed {
+                        previewError(L10n.previewWebMFailed)
+                    } else {
+                        WebMPlayer(url: url) { webMFailed = true }
+                            .accessibilityLabel(item.filename)
+                    }
+                } else if item.kind == .video {
                     videoContent
                 } else {
                     imageContent
@@ -70,18 +76,24 @@ struct PreviewSheet: View {
                 .aspectRatio(contentMode: .fit)
                 .accessibilityLabel(item.filename)
         case let .failed(message):
-            VStack(spacing: Layout.spacingSmall) {
-                Image(systemName: "exclamationmark.triangle")
-                    .font(.system(size: Layout.iconLarge))
-                    .foregroundStyle(Layout.warningColor)
-                    .accessibilityHidden(true)
-                Text(message)
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: Layout.textColumnWidth)
+            previewError(message) {
                 Button(L10n.retry) { attempt += 1 }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+    }
+
+    private func previewError(_ message: String, @ViewBuilder action: () -> some View = { EmptyView() }) -> some View {
+        VStack(spacing: Layout.spacingSmall) {
+            Image(systemName: "exclamationmark.triangle")
+                .font(.system(size: Layout.iconLarge))
+                .foregroundStyle(Layout.warningColor)
+                .accessibilityHidden(true)
+            Text(message)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: Layout.textColumnWidth)
+            action()
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private func load() async {

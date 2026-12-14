@@ -46,6 +46,7 @@
 "toolbar.refresh" = "刷新";
 "help.refresh" = "重新加载列表（⌘R）";
 "menu.export" = "导出…";
+"menu.export_webm_for_photos" = "将 WebM 转换为 MP4…";
 "menu.export_to" = "导出到“%@”";
 "menu.deselect_all" = "取消全选";
 "menu.cancel_export" = "取消导出";
@@ -69,6 +70,7 @@
 "kind.raw" = "RAW 照片";
 "preview.title" = "预览";
 "preview.video_hint" = "视频需导出后播放。";
+"preview.webm_failed" = "无法播放此 WebM 视频。";
 "cell.show_in_finder" = "在访达中显示";
 "common.close" = "关闭";
 "common.cancel" = "取消";

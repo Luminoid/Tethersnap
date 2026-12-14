@@ -323,13 +323,22 @@ struct DetailView: View {
     @ViewBuilder
     private var exportMenu: some View {
         let unavailable = model.phase != .ready || model.exportTargets.isEmpty || model.isExporting || model.isPickingFolder
-        if let remembered = model.rememberedExportFolder {
+        let remembered = model.rememberedExportFolder
+        let hasWebM = model.exportTargets.contains(where: \.isLocalWebM)
+        if remembered != nil || hasWebM {
             Menu {
-                Button(L10n.exportToFolder(remembered.lastPathComponent)) {
-                    model.exportCommand()
+                if let remembered {
+                    Button(L10n.exportToFolder(remembered.lastPathComponent)) {
+                        model.exportCommand()
+                    }
                 }
                 Button(L10n.chooseFolder) {
                     model.chooseExportFolder(for: model.exportTargets)
+                }
+                if hasWebM {
+                    Button(L10n.exportWebMForPhotos) {
+                        model.chooseExportFolder(for: model.exportTargets, forPhotos: true)
+                    }
                 }
             } label: {
                 Label(exportLabel, systemImage: "square.and.arrow.down.on.square")
@@ -337,7 +346,7 @@ struct DetailView: View {
                 model.exportCommand()
             }
             .disabled(unavailable)
-            .help(L10n.helpExportRemembered(remembered.lastPathComponent))
+            .help(remembered.map { L10n.helpExportRemembered($0.lastPathComponent) } ?? L10n.helpExport)
         } else {
             Button {
                 model.chooseExportFolder(for: model.exportTargets)

@@ -31,31 +31,32 @@ extension AppModel {
         }
     }
 
-    /// "Choose Folder…" and the cell context menu: always ask for a folder.
-    func chooseExportFolder(for targets: [CaptureItem]) {
+    /// Explicit folder and format actions always ask for a destination.
+    func chooseExportFolder(for targets: [CaptureItem], forPhotos: Bool = false) {
+        let targets = forPhotos ? targets.filter(\.isLocalWebM) : targets
         guard phase == .ready, !isExporting, !isPickingFolder, !targets.isEmpty else { return }
-        runUIAction { await $0.pickExportFolder(for: targets) }
+        runUIAction { await $0.pickExportFolder(for: targets, forPhotos: forPhotos) }
     }
 
-    private func pickExportFolder(for targets: [CaptureItem]) async {
+    private func pickExportFolder(for targets: [CaptureItem], forPhotos: Bool = false) async {
         let initial = rememberedExportFolder ?? TethersnapDefaults.exportFolder
         let message = viewMode == .byFolder ? L10n.exportPanelMessageByFolder : L10n.exportPanelMessage
         guard let url = await pickFolder(
             initial: initial, message: message, prompt: L10n.exportPanelPrompt, canCreateDirectories: true
         ) else { return }
-        beginExport(targets, to: url)
+        beginExport(targets, to: url, forPhotos: forPhotos)
     }
 
-    func beginExport(_ itemsToExport: [CaptureItem], to directory: URL) {
+    func beginExport(_ itemsToExport: [CaptureItem], to directory: URL, forPhotos: Bool = false) {
         guard !isExporting else { return }
         exportTask = Task { [weak self] in
-            await self?.export(itemsToExport, to: directory)
+            await self?.export(itemsToExport, to: directory, forPhotos: forPhotos)
         }
     }
 
     /// The layout follows the view: All Items writes everything into
     /// `directory`, Group by Folder writes one subfolder per source folder.
-    func export(_ requested: [CaptureItem], to directory: URL) async {
+    func export(_ requested: [CaptureItem], to directory: URL, forPhotos: Bool) async {
         // PTP handles are session-scoped: anything the open source no longer
         // lists (an unplug and replug while the folder panel was up) is dropped
         // rather than sent as a stale handle.
@@ -102,7 +103,7 @@ extension AppModel {
 
         let usbSource = activeSource.flatMap { $0.kind.isUSB ? $0 : nil }
         do {
-            let outcome = try await service.download(destinations, cancelToken: token) { completed, fraction in
+            let outcome = try await service.download(destinations, forPhotos: forPhotos, cancelToken: token) { completed, fraction in
                 progressContinuation.yield((completed, fraction))
             }
             TethersnapLog.notice(

@@ -46,6 +46,7 @@
 "toolbar.refresh" = "Refresh";
 "help.refresh" = "Reload the list (⌘R)";
 "menu.export" = "Export…";
+"menu.export_webm_for_photos" = "Convert WebM to MP4…";
 "menu.export_to" = "Export to \"%@\"";
 "menu.deselect_all" = "Deselect All";
 "menu.cancel_export" = "Cancel Export";
@@ -69,6 +70,7 @@
 "kind.raw" = "RAW";
 "preview.title" = "Preview";
 "preview.video_hint" = "Videos play after export.";
+"preview.webm_failed" = "This WebM clip couldn’t be played.";
 "cell.show_in_finder" = "Show in Finder";
 "common.close" = "Close";
 "common.cancel" = "Cancel";

@@ -44,6 +44,11 @@ struct TethersnapApp: App {
 
                 exportMenuItem
 
+                Button(L10n.exportWebMForPhotos) {
+                    model.chooseExportFolder(for: model.exportTargets, forPhotos: true)
+                }
+                .disabled(model.phase != .ready || model.isExporting || model.isPickingFolder || !model.exportTargets.contains(where: \.isLocalWebM))
+
                 Button(L10n.fixDates) {
                     model.chooseDateFixFolder()
                 }

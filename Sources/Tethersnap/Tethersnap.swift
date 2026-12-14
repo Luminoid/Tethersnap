@@ -347,6 +347,9 @@ struct Pull: ParsableCommand {
     @Flag(help: "Skip files that already exist in the output folder.")
     var skipExisting = false
 
+    @Flag(help: "Export local WebM clips as MP4 for Apple Photos. Requires FFmpeg.")
+    var forPhotos = false
+
     @Option(name: [.short, .long], help: "Destination folder (default: ~/Pictures/Tethersnap).", completion: .directory)
     var out: String?
 
@@ -370,7 +373,8 @@ struct Pull: ParsableCommand {
             defer { source.close() }
 
             let directory = out.map(CLIFormat.url) ?? TethersnapDefaults.exportFolder
-            let items = try source.loadItems().matching(kinds.kindFilter).sortedNewestFirst()
+            var items = try source.loadItems().matching(kinds.kindFilter).sortedNewestFirst()
+            if forPhotos { items = items.filter(\.isLocalWebM) }
             let wanted: [CaptureItem]
             if all {
                 wanted = items
@@ -386,7 +390,8 @@ struct Pull: ParsableCommand {
                     [item.filename, item.exportFilename] + (item.folderName.map { ["\($0)/\(item.filename)"] } ?? [])
                 })
                 for name in requested.subtracting(found).sorted() {
-                    CLIOutput.printError("warning: '\(name)' not found on the source, skipping")
+                    let eligible = forPhotos ? " as a local WebM clip" : ""
+                    CLIOutput.printError("warning: '\(name)' not found\(eligible) on the source, skipping")
                 }
                 // Naming files and getting none of them is a failure, not an empty success.
                 guard !wanted.isEmpty else {
@@ -396,12 +401,13 @@ struct Pull: ParsableCommand {
             }
 
             guard !wanted.isEmpty else {
-                print("Nothing to download.")
+                print(forPhotos ? "No WebM clips to convert." : "Nothing to download.")
                 return
             }
 
             TemporaryFiles.reapStale(in: directory)
             let interrupt = CLIInterrupt()
+            let converter = forPhotos ? try WebMPhotosExporter() : nil
             var downloaded = 0
             var skipped = 0
             var failed = 0
@@ -409,15 +415,22 @@ struct Pull: ParsableCommand {
             for (index, item) in wanted.enumerated() {
                 let label = "[\(index + 1)/\(wanted.count)] \(item.exportFilename)"
                 do {
-                    let result = try source.download(item, to: directory, skipExisting: skipExisting, cancelToken: interrupt.token) { received, total in
-                        guard total > 0 else { return }
-                        CLIOutput.progress("\(label)  \(Int(received * 100 / total))%")
+                    let result: DownloadResult = if let converter {
+                        try converter.export(ExportDestination(item: item, directory: directory), skipExisting: skipExisting, cancelToken: interrupt.token) {
+                            CLIOutput.progress("\(label)  converting \(Int($0 * 100))%")
+                        }
+                    } else {
+                        try source.download(item, to: directory, skipExisting: skipExisting, cancelToken: interrupt.token) { received, total in
+                            guard total > 0 else { return }
+                            CLIOutput.progress("\(label)  \(Int(received * 100 / total))%")
+                        }
                     }
                     if result.skippedExisting {
                         print("\r\(label)  already exists, skipped")
                         skipped += 1
                     } else {
-                        print("\r\(label)  done (\(CaptureFormat.size(item.sizeInBytes)))")
+                        let saved = forPhotos ? result.url.lastPathComponent : CaptureFormat.size(item.sizeInBytes)
+                        print("\r\(label)  done (\(saved))")
                         downloaded += 1
                     }
                 } catch is CancellationError {

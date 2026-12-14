@@ -73,6 +73,7 @@ enum L10n {
     static var refresh: String { localized("toolbar.refresh") }
     static var helpRefresh: String { localized("help.refresh") }
     static var menuExport: String { localized("menu.export") }
+    static var exportWebMForPhotos: String { localized("menu.export_webm_for_photos") }
     static var deselectAll: String { localized("menu.deselect_all") }
     static var cancelExport: String { localized("menu.cancel_export") }
     static var helpCancelExport: String { localized("help.cancel_export") }
@@ -113,6 +114,7 @@ enum L10n {
 
     static var preview: String { localized("preview.title") }
     static var previewVideoHint: String { localized("preview.video_hint") }
+    static var previewWebMFailed: String { localized("preview.webm_failed") }
     static var showItemInFinder: String { localized("cell.show_in_finder") }
     static var close: String { localized("common.close") }
     static var cancel: String { localized("common.cancel") }

@@ -81,7 +81,7 @@ final class AppModel {
     }
 
     var selection: Set<CaptureItem.ID> = [] { didSet { updateSelectionDerived() } }
-    /// PTP item shown in the custom preview sheet (no bytes on the Mac yet).
+    /// PTP item or WebM clip shown in the custom preview sheet.
     var previewItem: CaptureItem?
     /// File-backed item shown by Quick Look.
     var quickLookURL: URL?
@@ -669,10 +669,10 @@ final class AppModel {
         preview(item)
     }
 
-    /// Files go to Quick Look (videos play, RAW and HEIC render natively); a
-    /// PTP item has no bytes on the Mac yet and uses the custom sheet.
+    /// Quick Look handles local files. WebM uses WebKit in the same sheet
+    /// that fetches on-device previews for PTP items.
     func preview(_ item: CaptureItem) {
-        if let url = item.fileURL {
+        if let url = item.fileURL, !item.isLocalWebM {
             quickLookURL = url
         } else {
             previewItem = item

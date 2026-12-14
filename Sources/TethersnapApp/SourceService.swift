@@ -77,9 +77,11 @@ actor SourceService {
     /// a stale bar. Cancellation is an outcome, not an error, so partial save
     /// counts survive.
     func download(_ destinations: [ExportDestination],
+                  forPhotos: Bool,
                   cancelToken: CancelToken?,
                   progress: @escaping @Sendable (Int, Double) -> Void) throws -> ExportOutcome {
         let source = try openSource()
+        let converter = forPhotos ? try WebMPhotosExporter() : nil
         // A SIGKILL mid-export leaves a `.name.tethersnap-partial` that nothing
         // else deletes; each existing destination folder is listed once, off main.
         for directory in Set(destinations.map(\.directory)) where FileSystem.isDirectory(directory) {
@@ -93,8 +95,12 @@ actor SourceService {
             }
             progress(index, 0)
             do {
-                let result = try source.download(destination.item, to: destination.directory, skipExisting: true, cancelToken: cancelToken) { received, total in
-                    progress(index, total > 0 ? Double(received) / Double(total) : 0)
+                let result: DownloadResult = if let converter {
+                    try converter.export(destination, skipExisting: true, cancelToken: cancelToken) { progress(index, $0) }
+                } else {
+                    try source.download(destination.item, to: destination.directory, skipExisting: true, cancelToken: cancelToken) { received, total in
+                        progress(index, total > 0 ? Double(received) / Double(total) : 0)
+                    }
                 }
                 if result.skippedExisting {
                     outcome.skipped += 1
