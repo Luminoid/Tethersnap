@@ -2,8 +2,7 @@ import AppKit
 import SwiftUI
 import TethersnapKit
 
-/// One grid cell: thumbnail, date line, kind and size; click selects,
-/// double-click previews, drag exports.
+/// One grid cell: click selects, double-click previews. The grid handles drags.
 struct CaptureCell: View {
     @Environment(AppModel.self) private var model
     let item: CaptureItem
@@ -43,19 +42,14 @@ struct CaptureCell: View {
             }
         }
         .contentShape(Rectangle())
-        .background {
-            GeometryReader { geo in
-                Color.clear.preference(key: CellFramesKey.self, value: [item.id: geo.frame(in: .named(GridSpace.name))])
-            }
-        }
+        .anchorPreference(key: CellBoundsKey.self, value: .bounds) { [item.id: $0] }
         .onHover { isHovering = $0 }
         .gesture(TapGesture(count: 2).onEnded {
             model.preview(item)
         })
         .simultaneousGesture(TapGesture().onEnded {
-            model.select(item, modifiers: NSEvent.modifierFlags)
+            model.select(item, modifiers: NSApp.currentEvent?.modifierFlags ?? NSEvent.modifierFlags)
         })
-        .draggable(model.makeDragPayload(for: item))
         .contextMenu {
             Button(L10n.preview, systemImage: "eye") { model.preview(item) }
             Button(L10n.getInfo, systemImage: "info.circle") { model.showInfo(for: item) }
@@ -76,7 +70,7 @@ struct CaptureCell: View {
             guard !Task.isCancelled else { return }
             thumbnail = image
         }
-        .help(item.filename)
+        .help(item.filename + "\n" + L10n.helpGridDrag)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(L10n.kindName(item)), \(item.filename)")
         .accessibilityAddTraits(isSelected ? .isSelected : [])

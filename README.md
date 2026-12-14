@@ -66,9 +66,9 @@ A film icon means the app has no frame to display. The clip can still be exporte
 | Local WebM | A frame from macOS when available, otherwise the first frame via optional `ffmpeg` | Plays in the app using WebKit, independently of FFmpeg |
 | Other files on drives or in folders | ImageIO for photos and AVFoundation for supported video, including MP4 and MOV | Opens in Quick Look |
 
-Click to select, ⌘-click to toggle, Shift-click for a range, or drag from empty space to select a rectangle. Use the arrow keys to move, ⌘A to select all and Escape to clear. **Show in Finder** is available for local items.
+Click to select, ⌘-click to toggle or Shift-click for a range. Drag from a thumbnail or empty space to select a rectangle. Hold Shift or ⌘ while dragging to add to the selection. Use the arrow keys to move, ⌘A to select all and Escape to clear. **Show in Finder** is available for local items.
 
-**Export** (⌘⇧E) saves the selection, or all visible items when nothing is selected. **All Items** writes to one folder and numbers duplicate filenames. **Group by Folder** creates a subfolder per game or source folder. When two captures would land at the same path, the app numbers them using the full source listing. With the same listing, you get the same names whether you export them together or separately. Dragging several items to Finder uses the same layout. Use the Export menu to pick a different destination or Settings to change or clear the remembered folder.
+**Export** (⌘⇧E) saves the selection, or all visible items when nothing is selected. **All Items** writes to one folder and numbers duplicate filenames. **Group by Folder** creates a subfolder per game or source folder. When two captures would land at the same path, the app numbers them using the full source listing. With the same listing, you get the same names whether you export them together or separately. Use the Export menu to pick a different destination or Settings to change or clear the remembered folder.
 
 The app and CLI check the size of each original against the source when the size is known. If the transfer is short or the file grew, any previous copy stays in place. Exports also leave folders and symbolic links at the destination filename untouched.
 
@@ -136,7 +136,7 @@ Choose **File › Convert WebM to MP4…**, use the Export menu or right-click a
 
 Each copy ends in `-photos.mp4`. Standard clips use H.264, while PQ, HLG and 10-bit YUV 4:2:0 clips use 10-bit HEVC. Audio is encoded as AAC when present. The copy carries the capture date when available. Conversion skips existing nonempty copies in the app or with `--skip-existing` in the CLI. Otherwise the CLI reports an existing output as an error.
 
-In Photos, choose **File › Import** and select the MP4 copies. Regular export and drag-out preserve the original WebM files.
+In Photos, choose **File › Import** and select the MP4 copies. Regular export preserves the original WebM files.
 
 ### Fix Dates from Filenames
 

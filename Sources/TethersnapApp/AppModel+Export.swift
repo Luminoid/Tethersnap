@@ -5,14 +5,6 @@ import TethersnapKit
 // MARK: - Export
 
 extension AppModel {
-    func makeDragPayload(for item: CaptureItem) -> DraggedCapture {
-        let dragged = selection.contains(item.id) && selectedItems.count > 1
-            ? selectedItems
-            : [item]
-        let request = SourceService.ExportRequest(items: dragged, generation: openGeneration, groupedByFolder: dragged.count > 1 && viewMode == .byFolder)
-        return DraggedCapture(request: request, service: service)
-    }
-
     /// ⌘⇧E / File-menu / toolbar primary action: straight to the remembered
     /// folder when it still exists, otherwise the folder panel (the shortcut
     /// must not be dead on first run, nor fail after the drive was ejected).

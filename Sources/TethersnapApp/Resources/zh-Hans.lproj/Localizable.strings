@@ -74,6 +74,7 @@
 "preview.video_hint" = "视频需导出后播放。";
 "preview.webm_failed" = "无法播放此 WebM 视频。";
 "cell.show_in_finder" = "在访达中显示";
+"cell.help_drag" = "拖动可框选，按住 Shift 或 ⌘ 键拖动可追加选择。";
 "common.close" = "关闭";
 "common.cancel" = "取消";
 
@@ -142,10 +143,9 @@
 "captures.count.one" = "%lld 项";
 "captures.count.other" = "%lld 项";
 
-/* 设置与拖放 */
+/* 设置 */
 "settings.export_folder" = "导出文件夹";
 "settings.no_folder" = "尚未设置，首次导出后自动记住";
 "settings.clear" = "清除";
 "settings.panel_message" = "选择“导出”（⌘⇧E）保存到的文件夹。";
 "settings.panel_prompt" = "选择";
-"drag.folder_name" = "照片和视频";

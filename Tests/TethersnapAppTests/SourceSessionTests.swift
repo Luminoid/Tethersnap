@@ -130,11 +130,11 @@ struct SourceSessionTests {
     }
 
     @Test
-    func `A deferred export and a drag cannot use a reused handle after a source change`() async throws {
+    func `A deferred export cannot use a reused handle after a source change`() async throws {
         let model = AppModel(service: SourceService { TestCamera($0) })
         await model.open(first)
         let item = try #require(model.items.first)
-        let request = model.makeDragPayload(for: item).request
+        let request = SourceService.ExportRequest(items: [item], generation: model.openGeneration, groupedByFolder: false)
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: folder) }
 
@@ -145,14 +145,11 @@ struct SourceSessionTests {
         await #expect(throws: CancellationError.self) {
             try await model.service.download(request, to: folder, forPhotos: false, cancelToken: nil) { _, _ in }
         }
-        await #expect(throws: CancellationError.self) {
-            try await model.service.exportToTemporary(request)
-        }
         #expect(!FileManager.default.fileExists(atPath: folder.path))
     }
 
     @Test
-    func `A changed file at the same path invalidates pending exports and drags after refresh`() async throws {
+    func `A changed file at the same path invalidates pending exports after refresh`() async throws {
         let scratch = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: scratch) }
         try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
@@ -162,7 +159,7 @@ struct SourceSessionTests {
         let model = AppModel()
         await model.open(.folder(scratch))
         let item = try #require(model.items.first)
-        let request = model.makeDragPayload(for: item).request
+        let request = SourceService.ExportRequest(items: [item], generation: model.openGeneration, groupedByFolder: false)
 
         try Data([2, 3]).write(to: file)
         await model.refresh()
@@ -173,7 +170,7 @@ struct SourceSessionTests {
         #expect(model.exportSummary == nil)
         #expect(!FileManager.default.fileExists(atPath: output.path))
         await #expect(throws: CancellationError.self) {
-            try await model.service.exportToTemporary(request)
+            try await model.service.download(request, to: output, forPhotos: false, cancelToken: nil) { _, _ in }
         }
     }
 
@@ -222,6 +219,68 @@ struct SourceSessionTests {
         #expect(model.previewTarget == firstItem)
         model.select(firstItem, modifiers: .command)
         #expect(model.previewTarget == lastItem)
+    }
+
+    @Test
+    func `Dragging from a thumbnail selects in either direction and updates the export targets`() async throws {
+        let model = AppModel(service: SourceService { TestCamera($0) })
+        await model.open(first)
+        let left = try #require(model.filteredItems.first)
+        let right = try #require(model.filteredItems.last)
+        let frames = [left.id: CGRect(x: 0, y: 0, width: 100, height: 80), right.id: CGRect(x: 112, y: 0, width: 100, height: 80)]
+        let start = CGPoint(x: 160, y: 40)
+        var drag = GridSelectionDrag(start: start, selection: [left.id], modifiers: [])
+
+        drag.move(to: CGPoint(x: 20, y: 40))
+        model.selection = drag.selection(in: frames)
+        #expect(model.selectedItems == [left, right])
+        #expect(model.exportTargets == [left, right])
+
+        drag.move(to: CGPoint(x: 130, y: 15))
+        model.selection = drag.selection(in: frames)
+        #expect(model.selectedItems == [right])
+        #expect(model.exportTargets == [right])
+        drag.move(to: CGPoint(x: 205, y: 75))
+        model.selection = drag.selection(in: frames)
+        #expect(model.selectedItems == [right])
+    }
+
+    @Test
+    func `A stationary rectangle picks up late cells and their final positions during first layout`() {
+        let first = CaptureItem.ID.ptp(handle: 1, storageID: 1)
+        let second = CaptureItem.ID.ptp(handle: 2, storageID: 1)
+        let third = CaptureItem.ID.ptp(handle: 3, storageID: 1)
+        var drag = GridSelectionDrag(start: .zero, selection: [], modifiers: [])
+        drag.move(to: CGPoint(x: 180, y: 130))
+        var frames = [first: CGRect(x: 10, y: 10, width: 100, height: 80), second: CGRect(x: 120, y: 900, width: 100, height: 80)]
+        #expect(drag.selection(in: frames) == [first])
+
+        frames[second] = CGRect(x: 120, y: 10, width: 100, height: 80)
+        frames[third] = CGRect(x: 10, y: 100, width: 100, height: 80)
+        #expect(drag.selection(in: frames) == [first, second, third])
+
+        frames[first] = nil
+        #expect(drag.selection(in: frames) == [second, third])
+    }
+
+    @Test(arguments: [NSEvent.ModifierFlags.shift, .command])
+    func `Dragging from a gap adds intersecting rows to the initial selection`(modifier: NSEvent.ModifierFlags) {
+        let top = CaptureItem.ID.ptp(handle: 1, storageID: 1)
+        let bottom = CaptureItem.ID.ptp(handle: 2, storageID: 1)
+        let previous = CaptureItem.ID.ptp(handle: 3, storageID: 1)
+        let frames = [top: CGRect(x: 10, y: 10, width: 100, height: 80), bottom: CGRect(x: 10, y: 100, width: 100, height: 80)]
+        var drag = GridSelectionDrag(start: CGPoint(x: 5, y: 5), selection: [previous], modifiers: modifier)
+
+        drag.move(to: CGPoint(x: 50, y: 110))
+        let expanded = drag.selection(in: frames)
+        drag.move(to: CGPoint(x: 50, y: 95))
+        let shrunk = drag.selection(in: frames)
+        drag.move(to: CGPoint(x: 5, y: 30))
+        let empty = drag.selection(in: frames)
+
+        #expect(expanded == [previous, top, bottom])
+        #expect(shrunk == [previous, top])
+        #expect(empty == [previous])
     }
 
     @Test

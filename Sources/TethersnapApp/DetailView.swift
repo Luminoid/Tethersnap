@@ -16,12 +16,38 @@ enum GridSpace {
     static let name = "grid"
 }
 
-/// Collects every live cell's frame, keyed by capture ID. Recycled lazy
-/// cells drop out automatically on the next preference pass.
-struct CellFramesKey: PreferenceKey {
-    static let defaultValue: [CaptureItem.ID: CGRect] = [:]
+/// Rebuild the selection from the same starting set on every move, so
+/// reversing direction also deselects cells that leave the rectangle.
+struct GridSelectionDrag {
+    private let start: CGPoint
+    private let base: Set<CaptureItem.ID>
+    private(set) var rect: CGRect = .zero
 
-    static func reduce(value: inout [CaptureItem.ID: CGRect], nextValue: () -> [CaptureItem.ID: CGRect]) {
+    init(start: CGPoint, selection: Set<CaptureItem.ID>, modifiers: NSEvent.ModifierFlags) {
+        self.start = start
+        base = modifiers.contains(.shift) || modifiers.contains(.command) ? selection : []
+    }
+
+    mutating func move(to point: CGPoint) {
+        rect = CGRect(x: start.x, y: start.y, width: point.x - start.x, height: point.y - start.y).standardized
+    }
+
+    func selection(in frames: [CaptureItem.ID: CGRect]) -> Set<CaptureItem.ID> {
+        var selection = base
+        for (id, frame) in frames where frame.intersects(rect) {
+            selection.insert(id)
+        }
+        return selection
+    }
+}
+
+/// Resolve the bounds at the grid, after the lazy rows have been placed.
+/// A cell can report a provisional position during the first layout.
+struct CellBoundsKey: PreferenceKey {
+    typealias Value = [CaptureItem.ID: Anchor<CGRect>]
+    static let defaultValue: Value = [:]
+
+    static func reduce(value: inout Value, nextValue: () -> Value) {
         value.merge(nextValue()) { _, new in new }
     }
 }
@@ -67,10 +93,8 @@ struct ThumbnailScaleButton: View {
 struct DetailView: View {
     @Environment(AppModel.self) private var model
     @State private var frames = CellFrameStore()
-    @State private var rubberBand: CGRect?
-    /// Selection when a rubber-band drag began (⇧/⌘ keep it, plain drag
-    /// replaces); nil while no drag is running.
-    @State private var rubberBandBase: Set<CaptureItem.ID>?
+    @State private var rubberBand: GridSelectionDrag?
+    @GestureState private var isSelecting = false
     /// The scroll view's height: the grid content is stretched to at least
     /// this, so the empty pane below a short grid is still grid space.
     @State private var viewportHeight: CGFloat = 0
@@ -223,17 +247,29 @@ struct DetailView: View {
                 // empty, and that space should still clear the selection on a
                 // click and start a rubber band on a drag.
                 .frame(maxWidth: .infinity, minHeight: viewportHeight, alignment: .top)
-                .background {
-                    // Behind the cells, not an ancestor: clicks on a cell never
-                    // reach it; clicks on empty grid space clear the selection,
-                    // and drags from empty grid space rubber-band select.
-                    Color.clear
-                        .contentShape(Rectangle())
-                        .onTapGesture { model.clearSelection() }
-                        .gesture(rubberBandGesture)
+                .backgroundPreferenceValue(CellBoundsKey.self) { bounds in
+                    GeometryReader { grid in
+                        let positions = bounds.mapValues { grid[$0] }
+                        Color.clear
+                            .contentShape(Rectangle())
+                            .onTapGesture { model.clearSelection() }
+                            .onChange(of: positions, initial: true) { _, positions in
+                                frames.frames = positions
+                                // The first layout can settle under a stationary pointer.
+                                if let rubberBand { applySelection(rubberBand) }
+                            }
+                    }
                 }
+                // Recognize drags alongside the cells' click and double-click gestures.
+                .contentShape(Rectangle())
+                .simultaneousGesture(rubberBandGesture)
+                .onChange(of: isSelecting) { _, active in
+                    // A cancelled gesture never receives onEnded.
+                    if !active { rubberBand = nil }
+                }
+                .allowsWindowActivationEvents()
                 .overlay {
-                    if let rect = rubberBand {
+                    if let rect = rubberBand?.rect {
                         Rectangle()
                             .fill(Color.accentColor.opacity(Layout.rubberBandFillOpacity))
                             .overlay {
@@ -246,7 +282,10 @@ struct DetailView: View {
                     }
                 }
                 .coordinateSpace(name: GridSpace.name)
-                .onPreferenceChange(CellFramesKey.self) { frames.frames = $0 }
+                .onDisappear {
+                    rubberBand = nil
+                    frames.frames.removeAll()
+                }
         }
         .onGeometryChange(for: CGFloat.self) { proxy in
             proxy.size.height
@@ -327,30 +366,27 @@ struct DetailView: View {
         .background(.regularMaterial)
     }
 
-    /// Finder-style drag-to-select: starts on empty grid space, selects every
-    /// cell whose frame intersects the rectangle. ⇧/⌘ add to the existing
-    /// selection; a plain drag replaces it.
     private var rubberBandGesture: some Gesture {
         DragGesture(minimumDistance: Layout.rubberBandThreshold, coordinateSpace: .named(GridSpace.name))
-            .onChanged { value in
-                if rubberBandBase == nil {
-                    let modifiers = NSEvent.modifierFlags
-                    rubberBandBase = modifiers.contains(.shift) || modifiers.contains(.command) ? model.selection : []
-                }
-                let rect = CGRect(
-                    x: min(value.startLocation.x, value.location.x),
-                    y: min(value.startLocation.y, value.location.y),
-                    width: abs(value.location.x - value.startLocation.x),
-                    height: abs(value.location.y - value.startLocation.y)
-                )
-                rubberBand = rect
-                let hit = Set(frames.frames.filter { $0.value.intersects(rect) }.keys)
-                model.selection = (rubberBandBase ?? []).union(hit)
-            }
-            .onEnded { _ in
+            .updating($isSelecting) { _, active, _ in active = true }
+            .onChanged { updateSelection($0) }
+            .onEnded { value in
+                // The pointer can cross another cell between the last move and mouse-up.
+                updateSelection(value)
                 rubberBand = nil
-                rubberBandBase = nil
             }
+    }
+
+    private func updateSelection(_ value: DragGesture.Value) {
+        var drag = rubberBand ?? GridSelectionDrag(start: value.startLocation, selection: model.selection, modifiers: NSApp.currentEvent?.modifierFlags ?? NSEvent.modifierFlags)
+        drag.move(to: value.location)
+        rubberBand = drag
+        applySelection(drag)
+    }
+
+    private func applySelection(_ drag: GridSelectionDrag) {
+        let selected = drag.selection(in: frames.frames)
+        if selected != model.selection { model.selection = selected }
     }
 
     @ViewBuilder

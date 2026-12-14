@@ -97,14 +97,13 @@ enum L10n {
     static var emptyFilterTitle: String { localized("empty.filter.title") }
     static var emptyFilterMessage: String { localized("empty.filter.message") }
 
-    // MARK: - Settings and drag
+    // MARK: - Settings
 
     static var settingsExportFolder: String { localized("settings.export_folder") }
     static var settingsNoFolder: String { localized("settings.no_folder") }
     static var settingsClear: String { localized("settings.clear") }
     static var settingsPanelMessage: String { localized("settings.panel_message") }
     static var settingsPanelPrompt: String { localized("settings.panel_prompt") }
-    static var dragFolderName: String { localized("drag.folder_name") }
 
     // MARK: - Cells and preview
 
@@ -118,6 +117,7 @@ enum L10n {
     static var previewVideoHint: String { localized("preview.video_hint") }
     static var previewWebMFailed: String { localized("preview.webm_failed") }
     static var showItemInFinder: String { localized("cell.show_in_finder") }
+    static var helpGridDrag: String { localized("cell.help_drag") }
     static var close: String { localized("common.close") }
     static var cancel: String { localized("common.cancel") }
 

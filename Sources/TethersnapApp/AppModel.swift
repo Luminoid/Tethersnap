@@ -51,8 +51,7 @@ final class AppModel {
     /// Sections for by-folder mode, ordered by each folder's first item in the
     /// current sort; empty in flat mode.
     private(set) var groupedItems: [FolderGroup] = []
-    /// Memoized beside `filteredItems`: the toolbar label, the export menu,
-    /// and the drag payload all read these per render.
+    /// Memoized beside `filteredItems` for the toolbar, export menu and inspector.
     private(set) var selectedItems: [CaptureItem] = []
     /// Items the export actions target: the selection when there is one,
     /// otherwise everything visible.
@@ -274,15 +273,12 @@ final class AppModel {
             }
         }
         memoryPressureSource = makeMemoryPressureSource()
-        // Startup housekeeping off main: reap stale drag folders, probe the
-        // remembered paths, then build the USB watcher (IOKit registration
-        // IPC). The bridging Task inside the handler only hops to the main
-        // actor, where the real work runs in the stored, cancel-and-replace
-        // `sourceEventTask`.
+        // Probe the remembered paths and register the USB watcher off main.
+        // The handler hops to the main actor, where the stored `sourceEventTask`
+        // replaces any pending source refresh.
         let remembered = rememberedExportFolder
         let probed = openedFolders.compactMap(\.folderURL) + (remembered.map { [$0] } ?? [])
         housekeepingTask = Task.detached(priority: .utility) { [weak self] in
-            SourceService.reapDragTemporaries()
             let existing = await SourceService.existingDirectories(among: probed)
             // Strong rebind only for the duration of this short-lived task;
             // the watcher handler itself captures weakly.

@@ -74,6 +74,7 @@
 "preview.video_hint" = "Videos play after export.";
 "preview.webm_failed" = "This WebM clip couldn’t be played.";
 "cell.show_in_finder" = "Show in Finder";
+"cell.help_drag" = "Drag to select. Hold Shift or ⌘ to add to the selection.";
 "common.close" = "Close";
 "common.cancel" = "Cancel";
 
@@ -142,10 +143,9 @@
 "captures.count.one" = "%lld item";
 "captures.count.other" = "%lld items";
 
-/* Settings and drag-out */
+/* Settings */
 "settings.export_folder" = "Export folder";
 "settings.no_folder" = "None yet; your first export sets it";
 "settings.clear" = "Clear";
 "settings.panel_message" = "Choose the folder that Export (⌘⇧E) saves into.";
 "settings.panel_prompt" = "Choose";
-"drag.folder_name" = "Captures";

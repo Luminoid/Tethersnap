@@ -32,7 +32,7 @@ actor SourceService {
         let items: [CaptureItem]
     }
 
-    /// Captured before the destination panel, folder probe or drag can suspend.
+    /// Captured before the destination panel or folder probe can suspend.
     struct ExportRequest: Sendable {
         let items: [CaptureItem]
         let generation: Int
@@ -45,10 +45,6 @@ actor SourceService {
         var skipped = 0
         var cancelled = false
     }
-
-    private static let dragFolderPrefix = "tethersnap-drag-"
-    /// A drag folder untouched this long is one Finder finished copying from.
-    private static let dragFolderGrace: TimeInterval = 300
 
     /// Everything attached right now: USB devices (consoles first), then
     /// mounted external volumes. IOKit and mount-table lookups stay off main.
@@ -159,54 +155,6 @@ actor SourceService {
             progress(index + 1, 0)
         }
         return outcome
-    }
-
-    /// Export the dragged captures into a fresh temporary folder. A single
-    /// item hands back its file URL (a file-backed one needs no copy at all);
-    /// several hand back a named folder (a SwiftUI drag carries one file
-    /// promise), with a subfolder per source folder when `groupedByFolder`.
-    func exportToTemporary(_ request: ExportRequest) throws -> URL {
-        let source = try exportSource(for: request)
-        let items = request.items
-        if items.count == 1, let url = items[0].fileURL {
-            return url
-        }
-        // Earlier drags of this run that Finder is done with go first.
-        Self.reapDragTemporaries(olderThan: Self.dragFolderGrace)
-        let container = FileManager.default.temporaryDirectory
-            .appendingPathComponent("\(Self.dragFolderPrefix)\(UUID().uuidString)")
-        let directory = items.count > 1
-            ? container.appendingPathComponent(L10n.dragFolderName)
-            : container
-        var lastFile: URL?
-        for destination in destinations(for: request, under: directory) {
-            try Task.checkCancellation()
-            lastFile = try source.download(destination.item, to: destination.directory).url
-        }
-        guard items.count == 1, let lastFile else { return directory }
-        return lastFile
-    }
-
-    /// Remove leftover drag-export folders (each drag mints one and Finder
-    /// copies out of it; nothing else ever deletes them). At launch everything
-    /// goes; mid-run and at quit only folders not written to for `age`, since
-    /// a drop that just landed may still be copying.
-    nonisolated static func reapDragTemporaries(olderThan age: TimeInterval = 0) {
-        let fileManager = FileManager.default
-        let keys: Set<URLResourceKey> = [.contentModificationDateKey]
-        guard let entries = try? fileManager.contentsOfDirectory(
-            at: fileManager.temporaryDirectory, includingPropertiesForKeys: Array(keys)
-        ) else { return }
-        let cutoff = Date().addingTimeInterval(-age)
-        for url in entries where url.lastPathComponent.hasPrefix(dragFolderPrefix) {
-            let suffix = String(url.lastPathComponent.dropFirst(dragFolderPrefix.count))
-            guard UUID(uuidString: suffix) != nil, (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true else { continue }
-            if age > 0 {
-                let modified = (try? url.resourceValues(forKeys: keys))?.contentModificationDate ?? .distantPast
-                guard modified < cutoff else { continue }
-            }
-            try? fileManager.removeItem(at: url)
-        }
     }
 
     /// Which of `urls` are directories right now, by path. Runs off the main

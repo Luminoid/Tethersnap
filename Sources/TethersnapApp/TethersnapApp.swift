@@ -181,9 +181,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let semaphore = DispatchSemaphore(value: 0)
         // One-shot fire-and-forget is correct here: the process is exiting.
         Task.detached(priority: .userInitiated) {
-            // Drag folders Finder is done with go first: a temp-dir listing,
-            // never a wait on the source.
-            SourceService.reapDragTemporaries(olderThan: 300)
             await service.close()
             semaphore.signal()
         }
