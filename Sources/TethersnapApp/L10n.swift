@@ -47,6 +47,7 @@ enum L10n {
     static var sidebarEmpty: String { localized("sidebar.empty") }
     static var sidebarRemoveFolder: String { localized("sidebar.remove_folder") }
     static var menuOpenFolder: String { localized("menu.open_folder") }
+    static var sidebarFixDates: String { localized("sidebar.fix_dates") }
     static var openFolderPanelMessage: String { localized("openfolder.panel_message") }
     static var openFolderPanelPrompt: String { localized("openfolder.panel_prompt") }
 
@@ -61,11 +62,10 @@ enum L10n {
     static var sortNewest: String { localized("sort.newest") }
     static var sortOldest: String { localized("sort.oldest") }
     static var sortLargest: String { localized("sort.largest") }
-    static var helpSort: String { localized("help.sort") }
     static var viewLabel: String { localized("view.label") }
     static var viewAll: String { localized("view.all") }
     static var viewByFolder: String { localized("view.by_folder") }
-    static var helpViewMode: String { localized("help.view_mode") }
+    static var viewOptions: String { localized("view.options") }
     static var scaleThumbnailsToFit: String { localized("view.scale_thumbnails_to_fit") }
     static var scaleThumbnailsToFill: String { localized("view.scale_thumbnails_to_fill") }
     static var groupOther: String { localized("group.other") }
@@ -120,6 +120,27 @@ enum L10n {
     static var showItemInFinder: String { localized("cell.show_in_finder") }
     static var close: String { localized("common.close") }
     static var cancel: String { localized("common.cancel") }
+
+    // MARK: - Info inspector
+
+    static var info: String { localized("info.title") }
+    static var getInfo: String { localized("info.show") }
+    static var hideInfo: String { localized("info.hide") }
+    static var infoEmpty: String { localized("info.empty") }
+    static var infoSize: String { localized("info.size") }
+    static var infoDimensions: String { localized("info.dimensions") }
+    static var infoCaptured: String { localized("info.captured") }
+    static var infoDate: String { localized("info.date") }
+    static var infoSource: String { localized("info.source") }
+    static var infoFolder: String { localized("info.folder") }
+    static var infoCamera: String { localized("info.camera") }
+    static var infoLens: String { localized("info.lens") }
+    static var infoFocalLength: String { localized("info.focal_length") }
+    static var infoAperture: String { localized("info.aperture") }
+    static var infoExposure: String { localized("info.exposure") }
+    static var infoSensitivity: String { localized("info.sensitivity") }
+    static var infoDuration: String { localized("info.duration") }
+    static var infoUnknown: String { localized("info.unknown") }
 
     // MARK: - Export
 

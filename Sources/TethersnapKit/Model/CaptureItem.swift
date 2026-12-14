@@ -36,6 +36,10 @@ public struct CaptureItem: Identifiable, Sendable, Equatable {
     /// Size of the device-generated thumbnail; 0 when the responder offers none
     /// (always 0 for file-backed items, which are thumbnailed locally).
     public let thumbSizeInBytes: Int64
+    /// Original dimensions reported together by PTP ObjectInfo. Local files
+    /// leave these unset until the inspector reads their metadata on demand.
+    package internal(set) var pixelWidth: Int?
+    package internal(set) var pixelHeight: Int?
     public let date: Date?
     /// Name of the immediate parent folder: per-game on a Switch or a PS5
     /// drive, `100CANON` on a camera card, the date folder on a Switch SD card.

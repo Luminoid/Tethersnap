@@ -52,7 +52,11 @@ If Tethersnap reports a busy USB device, quit Photos, Image Capture or any other
 
 The sidebar lists USB devices, external drives and remembered folders. The first available console or camera opens automatically when nothing is open. A newly mounted drive can also open when the app is idle. Use **File › Open Folder…** (⌘O) to browse a folder and ⌘R to refresh. Unplugging the active source closes it. Closing the window quits the app and releases the USB device.
 
-Use **View** to filter by media type, sort or group by folder. By default, the grid shows each entire photo or video thumbnail in a transparent 16:9 frame. Click the diagonal arrows in the toolbar or choose **View › Scale Thumbnails to Fill** to crop the edges and fill the frame. Click again to fit the whole image. Tethersnap remembers your choice across launches. Scaling affects only the grid.
+The center filter switches between all items, photos and videos. Open **View and Sort** beside the diagonal arrows to group by folder or change the sort order. Refresh sits by the source name.
+
+By default, the grid shows each entire photo or video thumbnail in a transparent 16:9 frame. Click the diagonal arrows in the toolbar or choose **View › Scale Thumbnails to Fill** to crop the edges and fill the frame. Click again to fit the whole image. Tethersnap remembers your choice across launches. Scaling affects only the grid. Local JPEG thumbnails come from the original photo, so black padding in a camera's embedded preview stays out of the grid.
+
+Select a capture and click **Info** (⌘I), or right-click it and choose **Get Info**. The side inspector follows your selection. It shows the filename, size, date and source, plus dimensions, camera settings and video duration when available. USB details come from the device listing without downloading the capture. Select several items to see photo and video counts and their combined size.
 
 A film icon means the app has no frame to display. The clip can still be exported.
 
@@ -136,7 +140,7 @@ In Photos, choose **File › Import** and select the MP4 copies. Regular export 
 
 ### Fix Dates from Filenames
 
-Choose **File › Fix Dates from Filenames…** (⌘⇧D) or the calendar toolbar button. Tethersnap recognizes timestamps such as `Game_20260830123456.jpg`, `DJI_20260830123456_0001_D.MP4` and `Screenshot 2026-08-30 at 12.34.56.png`. This edits files in place. Work on copies and use `swift run tethersnap fixdates <folder> --dry-run` to see what would change.
+Choose **File › Fix Dates from Filenames…** (⌘⇧D) or **Fix Dates…** at the bottom of the sidebar. Tethersnap recognizes timestamps such as `Game_20260830123456.jpg`, `DJI_20260830123456_0001_D.MP4` and `Screenshot 2026-08-30 at 12.34.56.png`. This edits files in place. Work on copies and use `swift run tethersnap fixdates <folder> --dry-run` to see what would change.
 
 | Format | What changes |
 |--------|--------------|

@@ -22,6 +22,7 @@
 "sidebar.empty" = "Nothing attached yet";
 "sidebar.remove_folder" = "Remove from Sidebar";
 "menu.open_folder" = "Open Folder…";
+"sidebar.fix_dates" = "Fix Dates…";
 "openfolder.panel_message" = "Choose a folder of photos and videos to show in Tethersnap.";
 "openfolder.panel_prompt" = "Open";
 
@@ -35,13 +36,12 @@
 "sort.newest" = "Newest First";
 "sort.oldest" = "Oldest First";
 "sort.largest" = "Largest First";
-"help.sort" = "Sort order";
 "view.label" = "View";
 "view.all" = "All Items";
 "view.by_folder" = "Group by Folder";
 "view.scale_thumbnails_to_fit" = "Scale Thumbnails to Fit";
 "view.scale_thumbnails_to_fill" = "Scale Thumbnails to Fill";
-"help.view_mode" = "Show one grid, or a section per folder; exports follow it (one folder, or a subfolder per folder)";
+"view.options" = "View and Sort";
 "group.other" = "Other";
 
 /* Toolbar and menus */
@@ -76,6 +76,26 @@
 "cell.show_in_finder" = "Show in Finder";
 "common.close" = "Close";
 "common.cancel" = "Cancel";
+
+/* Info inspector */
+"info.title" = "Info";
+"info.show" = "Get Info";
+"info.hide" = "Hide Info";
+"info.empty" = "Select a photo or video to see its details.";
+"info.size" = "Size";
+"info.dimensions" = "Dimensions";
+"info.captured" = "Date Taken";
+"info.date" = "Date";
+"info.source" = "Source";
+"info.folder" = "Folder";
+"info.camera" = "Camera";
+"info.lens" = "Lens";
+"info.focal_length" = "Focal Length";
+"info.aperture" = "Aperture";
+"info.exposure" = "Exposure Time";
+"info.sensitivity" = "ISO Speed";
+"info.duration" = "Duration";
+"info.unknown" = "Unknown";
 
 /* Export */
 "export.all" = "Export All";

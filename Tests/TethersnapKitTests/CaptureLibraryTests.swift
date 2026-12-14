@@ -51,6 +51,27 @@ struct CaptureLibraryTests {
     }
 
     @Test
+    func `Original dimensions come from ObjectInfo only when both axes are known`() throws {
+        let transport = MockTransport()
+        let session = try makeOpenSession(transport)
+        let dimensions: [(UInt32, UInt32)] = [(4000, 6000), (0, 6000), (4000, 0), (.max, 6000), (4000, .max)]
+        enqueueU32Array(transport, operation: .getStorageIDs, transactionID: 1, values: [0x0001_0001])
+        enqueueU32Array(transport, operation: .getObjectHandles, transactionID: 2, values: dimensions.indices.map { UInt32($0 + 1) })
+        for (index, size) in dimensions.enumerated() {
+            transport.enqueueDataTransaction(
+                operation: PTPOperationCode.getObjectInfo.rawValue, transactionID: UInt32(index + 3),
+                payload: Fixtures.objectInfo(filename: "photo-\(index).jpg", thumbSize: 1024, imageWidth: size.0, imageHeight: size.1)
+            )
+        }
+
+        let items = try CaptureLibrary(session: session).loadItems()
+
+        #expect(items.map(\.pixelWidth) == [4000, nil, nil, nil, nil])
+        #expect(items.map(\.pixelHeight) == [6000, nil, nil, nil, nil])
+        #expect(transport.written.count == 3 + dimensions.count)
+    }
+
+    @Test
     func `loadItems falls back to a recursive walk when the flat query is rejected`() throws {
         let transport = MockTransport()
         let session = try makeOpenSession(transport)
@@ -109,6 +130,8 @@ struct CaptureLibraryTests {
 
         #expect(items.map(\.folderName) == ["Mario Kart World", "Zelda"])
         #expect(items.map(\.kind) == [.image, .video])
+        #expect(items.map(\.pixelWidth) == [1920, 1920])
+        #expect(items.map(\.pixelHeight) == [1080, 1080])
     }
 
     @Test

@@ -30,6 +30,8 @@ enum Fixtures {
                            format: UInt16 = 0x3801,
                            size: UInt32 = 412_233,
                            thumbSize: UInt32 = 0,
+                           imageWidth: UInt32 = 1920,
+                           imageHeight: UInt32 = 1080,
                            captureDate: String = "20260829T170512",
                            parent: UInt32 = 0x0000_0010,
                            storageID: UInt32 = 0x0001_0001) -> Data {
@@ -42,8 +44,8 @@ enum Fixtures {
         writer.appendU32(thumbSize)
         writer.appendU32(0)
         writer.appendU32(0)
-        writer.appendU32(1920)
-        writer.appendU32(1080)
+        writer.appendU32(imageWidth)
+        writer.appendU32(imageHeight)
         writer.appendU32(24)
         writer.appendU32(parent)
         writer.appendU16(format == PTPObjectFormat.association ? 1 : 0)

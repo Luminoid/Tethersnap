@@ -166,7 +166,7 @@ public final class CaptureLibrary {
         }
 
         func item(folderName: String?) -> CaptureItem {
-            CaptureItem(
+            var item = CaptureItem(
                 handle: handle,
                 storageID: info.storageID,
                 filename: filename,
@@ -176,6 +176,12 @@ public final class CaptureLibrary {
                 date: info.bestDate,
                 folderName: folderName
             )
+            let valid = 1 ..< UInt32.max
+            if valid.contains(info.imagePixWidth), valid.contains(info.imagePixHeight) {
+                item.pixelWidth = Int(info.imagePixWidth)
+                item.pixelHeight = Int(info.imagePixHeight)
+            }
+            return item
         }
     }
 

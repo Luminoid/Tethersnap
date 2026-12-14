@@ -46,6 +46,10 @@ enum Layout {
     static let sheetWidth: CGFloat = 440
     static let sidebarMinWidth: CGFloat = 200
     static let sidebarIdealWidth: CGFloat = 220
+    static let sidebarActionMinHeight: CGFloat = 44
+    static let inspectorMinWidth: CGFloat = 240
+    static let inspectorIdealWidth: CGFloat = 280
+    static let inspectorMaxWidth: CGFloat = 380
 
     // MARK: - Colors
 

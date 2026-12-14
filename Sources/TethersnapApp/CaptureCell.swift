@@ -57,18 +57,20 @@ struct CaptureCell: View {
         })
         .draggable(model.makeDragPayload(for: item))
         .contextMenu {
-            Button(L10n.preview) { model.preview(item) }
-            Button(L10n.menuExport) { onExport() }
+            Button(L10n.preview, systemImage: "eye") { model.preview(item) }
+            Button(L10n.getInfo, systemImage: "info.circle") { model.showInfo(for: item) }
+            Divider()
+            Button(L10n.menuExport, systemImage: "square.and.arrow.down") { onExport() }
             if item.isLocalWebM {
                 Button(L10n.exportWebMForPhotos) { model.chooseExportFolder(for: [item], forPhotos: true) }
                     .disabled(model.phase != .ready || model.isExporting || model.isPickingFolder)
             }
             if let url = item.fileURL {
                 Divider()
-                Button(L10n.showItemInFinder) { model.revealInFinder(url) }
+                Button(L10n.showItemInFinder, systemImage: "folder") { model.revealInFinder(url) }
             }
         }
-        .task(id: ThumbnailRequest(id: item.id, generation: model.thumbnailGeneration)) {
+        .task(id: CaptureRequestID(id: item.id, generation: model.thumbnailGeneration)) {
             thumbnail = nil
             let image = await model.thumbnail(for: item)
             guard !Task.isCancelled else { return }
@@ -79,6 +81,7 @@ struct CaptureCell: View {
         .accessibilityLabel("\(L10n.kindName(item)), \(item.filename)")
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityAction(named: Text(L10n.preview)) { model.preview(item) }
+        .accessibilityAction(named: Text(L10n.getInfo)) { model.showInfo(for: item) }
         .accessibilityAction(named: Text(L10n.menuExport)) { onExport() }
     }
 }

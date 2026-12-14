@@ -22,6 +22,7 @@
 "sidebar.empty" = "尚未连接任何来源";
 "sidebar.remove_folder" = "从边栏移除";
 "menu.open_folder" = "打开文件夹…";
+"sidebar.fix_dates" = "修正日期…";
 "openfolder.panel_message" = "选择一个包含照片和视频的文件夹，在 Tethersnap 中显示。";
 "openfolder.panel_prompt" = "打开";
 
@@ -35,13 +36,12 @@
 "sort.newest" = "最新在前";
 "sort.oldest" = "最早在前";
 "sort.largest" = "最大在前";
-"help.sort" = "排序方式";
 "view.label" = "视图";
 "view.all" = "全部内容";
 "view.by_folder" = "按文件夹分组";
 "view.scale_thumbnails_to_fit" = "完整显示缩略图";
 "view.scale_thumbnails_to_fill" = "缩放缩略图以填满画框";
-"help.view_mode" = "显示为单个网格，或按文件夹分区显示；导出随之（放入一个文件夹，或每个文件夹一个子文件夹）";
+"view.options" = "视图与排序";
 "group.other" = "其他";
 
 /* 工具栏与菜单 */
@@ -76,6 +76,26 @@
 "cell.show_in_finder" = "在访达中显示";
 "common.close" = "关闭";
 "common.cancel" = "取消";
+
+/* 信息检查器 */
+"info.title" = "信息";
+"info.show" = "显示简介";
+"info.hide" = "隐藏简介";
+"info.empty" = "选择照片或视频以查看详细信息。";
+"info.size" = "文件大小";
+"info.dimensions" = "像素尺寸";
+"info.captured" = "拍摄时间";
+"info.date" = "日期";
+"info.source" = "来源";
+"info.folder" = "文件夹";
+"info.camera" = "相机";
+"info.lens" = "镜头";
+"info.focal_length" = "焦距";
+"info.aperture" = "光圈";
+"info.exposure" = "曝光时间";
+"info.sensitivity" = "ISO 感光度";
+"info.duration" = "时长";
+"info.unknown" = "未知";
 
 /* 导出 */
 "export.all" = "导出全部";

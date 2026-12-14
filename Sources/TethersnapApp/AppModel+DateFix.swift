@@ -4,7 +4,7 @@ import TethersnapKit
 // MARK: - Fix dates from filenames
 
 extension AppModel {
-    /// ⌘⇧D / toolbar: pick the folder (preset to the export folder), then
+    /// ⌘⇧D / sidebar: pick the folder (preset to the export folder), then
     /// show the options sheet.
     func chooseDateFixFolder() {
         guard !isFixingDates, !isPickingFolder else { return }

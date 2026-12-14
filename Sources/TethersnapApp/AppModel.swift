@@ -85,6 +85,7 @@ final class AppModel {
     }
 
     var selection: Set<CaptureItem.ID> = [] { didSet { updateSelectionDerived() } }
+    var isInfoPresented = false
     /// PTP item or WebM clip shown in the custom preview sheet.
     var previewItem: CaptureItem?
     /// File-backed item shown by Quick Look.
@@ -561,6 +562,7 @@ final class AppModel {
         selectionAnchor = nil
         clearThumbnailCache()
         thumbnailGeneration += 1
+        isInfoPresented = false
         previewItem = nil
         quickLookURL = nil
         exportSummary = nil
@@ -670,6 +672,13 @@ final class AppModel {
 
     func clearSelection() {
         selection = []
+    }
+
+    /// A contextual action on a member of a selection keeps the group intact.
+    func showInfo(for item: CaptureItem) {
+        guard phase == .ready, filteredItems.contains(item) else { return }
+        if !selection.contains(item.id) { select(item, modifiers: []) }
+        isInfoPresented = true
     }
 
     /// Arrow-key navigation: move a single selection through the visible order.

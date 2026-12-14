@@ -40,22 +40,49 @@ struct SourceSidebar: View {
             }
         }
         .safeAreaInset(edge: .bottom) {
-            Button {
-                model.openFolderCommand()
-            } label: {
-                Label(L10n.menuOpenFolder, systemImage: "folder.badge.plus")
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: Layout.spacingSmall) { folderActions }
+                VStack(spacing: 0) { folderActions }
             }
             .buttonStyle(.borderless)
-            .disabled(model.isExporting || model.isPickingFolder)
-            .padding(Layout.spacingMedium)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .controlSize(.large)
+            .labelStyle(SidebarActionLabelStyle())
+            .padding(Layout.spacingSmall)
         }
+    }
+
+    @ViewBuilder
+    private var folderActions: some View {
+        Button(L10n.menuOpenFolder, systemImage: "folder.badge.plus") {
+            model.openFolderCommand()
+        }
+        .help(L10n.menuOpenFolder)
+        .disabled(model.isExporting || model.isPickingFolder)
+
+        Button(L10n.sidebarFixDates, systemImage: "calendar.badge.clock") {
+            model.chooseDateFixFolder()
+        }
+        .help(L10n.helpFixDates)
+        .disabled(model.isFixingDates || model.isPickingFolder)
     }
 
     private func row(_ descriptor: CaptureSourceDescriptor) -> some View {
         Label(descriptor.name, systemImage: descriptor.kind.symbolName)
             .lineLimit(1)
             .help(descriptor.detail ?? descriptor.name)
+    }
+}
+
+private struct SidebarActionLabelStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: Layout.spacingSmall) {
+            configuration.icon.frame(width: Layout.iconMedium)
+            configuration.title
+        }
+        .font(.title3)
+        .padding(.horizontal, Layout.spacingSmall)
+        .frame(maxWidth: .infinity, minHeight: Layout.sidebarActionMinHeight, alignment: .leading)
+        .contentShape(.rect)
     }
 }
 

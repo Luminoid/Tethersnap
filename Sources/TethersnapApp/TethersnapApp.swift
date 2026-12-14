@@ -121,6 +121,12 @@ struct TethersnapApp: App {
                 }
                 .keyboardShortcut("y", modifiers: .command)
                 .disabled(model.phase != .ready || model.previewTarget == nil)
+
+                Button(model.isInfoPresented ? L10n.hideInfo : L10n.getInfo) {
+                    model.isInfoPresented.toggle()
+                }
+                .keyboardShortcut("i", modifiers: .command)
+                .disabled(model.phase != .ready)
             }
         }
 

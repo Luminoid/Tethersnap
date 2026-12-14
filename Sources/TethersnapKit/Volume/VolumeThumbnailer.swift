@@ -19,12 +19,15 @@ enum VolumeThumbnailer {
     /// keyframe anyway.
     private static let videoFrameTime = CMTime(seconds: 1, preferredTimescale: 600)
 
-    /// Embedded EXIF thumbnail when present, else a downsampled decode
-    /// (ImageIO handles camera RAW); nil for anything it cannot read.
+    /// A camera may pad a 3:2 JPEG's embedded preview with black bars to fit
+    /// 4:3. Downsample the original JPEG and keep embedded previews for RAW
+    /// and other formats where decoding the original can be expensive.
     static func jpegThumbnail(forImageAt url: URL) -> Data? {
         guard let source = CGImageSourceCreateWithURL(url as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary) else { return nil }
+        let isJPEG = CGImageSourceGetType(source) as String? == UTType.jpeg.identifier
+        let creationPolicy = isJPEG ? kCGImageSourceCreateThumbnailFromImageAlways : kCGImageSourceCreateThumbnailFromImageIfAbsent
         let options: [CFString: Any] = [
-            kCGImageSourceCreateThumbnailFromImageIfAbsent: true,
+            creationPolicy: true,
             kCGImageSourceCreateThumbnailWithTransform: true,
             kCGImageSourceThumbnailMaxPixelSize: maxPixelSize,
             kCGImageSourceShouldCacheImmediately: false,

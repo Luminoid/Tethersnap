@@ -4,7 +4,7 @@ import Foundation
 /// Reads the creation date and camera of MP4/MOV files through AVFoundation and
 /// writes them with `MovieMetadataPatcher`: the `moov` box is rewritten in place
 /// and every other byte of the file stays where it is.
-enum VideoDateWriter {
+package enum VideoDateWriter {
     /// Metadata identifiers that carry the creation date; the patcher's key supersedes them.
     private static let creationDateIdentifiers: [AVMetadataIdentifier] = [
         .commonIdentifierCreationDate, .quickTimeMetadataCreationDate, .quickTimeUserDataCreationDate, .isoUserDataDate,
@@ -20,7 +20,11 @@ enum VideoDateWriter {
     /// write) yields nil. The asset is built here: `AVAsset` is not `Sendable`.
     @concurrent
     static func embeddedDate(at url: URL) async throws -> Date? {
-        let asset = AVURLAsset(url: url)
+        try await embeddedDate(in: AVURLAsset(url: url))
+    }
+
+    /// The inspector can share an asset between track and date reads.
+    package static func embeddedDate(in asset: AVAsset) async throws -> Date? {
         let metadata = try await asset.load(.metadata)
         for identifier in creationDateIdentifiers {
             for item in AVMetadataItem.metadataItems(from: metadata, filteredByIdentifier: identifier) {

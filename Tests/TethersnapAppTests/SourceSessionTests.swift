@@ -223,4 +223,44 @@ struct SourceSessionTests {
         model.select(firstItem, modifiers: .command)
         #expect(model.previewTarget == lastItem)
     }
+
+    @Test
+    func `Get Info follows the clicked item and preserves an existing group selection`() async throws {
+        let model = AppModel(service: SourceService { TestCamera($0) })
+        await model.open(first)
+        let one = try #require(model.filteredItems.first)
+        let two = try #require(model.filteredItems.last)
+        model.select(one, modifiers: [])
+        model.showInfo(for: two)
+        #expect(model.isInfoPresented)
+        #expect(model.selectedItems == [two])
+        #expect(model.selectionAnchor == two.id)
+
+        model.selectAll()
+        model.showInfo(for: one)
+        #expect(model.selectedItems == model.filteredItems)
+        model.filter = .videos
+        #expect(model.selectedItems.isEmpty)
+        model.showInfo(for: one)
+        #expect(model.selection.isEmpty)
+
+        model.filter = .all
+        await model.open(second)
+        #expect(!model.isInfoPresented)
+        model.showInfo(for: one)
+        #expect(!model.isInfoPresented)
+        #expect(model.selection.isEmpty)
+    }
+
+    @Test
+    func `Inspector sizes distinguish unknown device sizes from empty local files`() {
+        let empty = CaptureItem(origin: .file(URL(fileURLWithPath: "/empty.jpg")), filename: "empty.jpg", kind: .image, sizeInBytes: 0, date: nil)
+        let photo = CaptureItem(handle: 1, storageID: 1, filename: "a.jpg", kind: .image, sizeInBytes: 1234, date: nil)
+        #expect(CaptureInfoFormat.size(of: [empty]) == CaptureFormat.size(0))
+        #expect(CaptureInfoFormat.size(of: [empty, photo]) == CaptureFormat.size(1234))
+        for size in [Int64(0), Int64(UInt32.max)] {
+            let unknown = CaptureItem(handle: 2, storageID: 1, filename: "b.jpg", kind: .image, sizeInBytes: size, date: nil)
+            #expect(CaptureInfoFormat.size(of: [photo, unknown]) == L10n.infoUnknown)
+        }
+    }
 }

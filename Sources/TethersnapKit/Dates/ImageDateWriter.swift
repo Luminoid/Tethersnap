@@ -4,7 +4,7 @@ import ImageIO
 
 /// Reads and writes the capture date of still images through ImageIO, copying the
 /// encoded bitstream untouched (`CGImageDestinationCopyImageSource`): no re-encode.
-enum ImageDateWriter {
+package enum ImageDateWriter {
     /// Metadata paths that carry a capture date, most specific first.
     /// Capture-date tags, in precedence order. TIFF `DateTime` (EXIF 0x0132) is
     /// deliberately absent: it is the file's modification time, which ImageIO
@@ -14,7 +14,11 @@ enum ImageDateWriter {
 
     /// The embedded capture date, or nil when no date tag is present.
     static func embeddedDate(at url: URL) throws -> Date? {
-        let source = try openSource(url)
+        try embeddedDate(in: openSource(url))
+    }
+
+    /// Reuse the inspector's image source without reopening the file.
+    package static func embeddedDate(in source: CGImageSource) -> Date? {
         if let metadata = CGImageSourceCopyMetadataAtIndex(source, 0, nil) {
             let offset = stringValue(metadata, "exif:OffsetTimeOriginal").flatMap(MetadataDate.offsetZone) ?? .current
             for path in datePaths {

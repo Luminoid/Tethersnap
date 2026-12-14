@@ -261,6 +261,78 @@ struct VolumeCaptureSourceTests {
         #expect(try source.thumbnailPayload(for: video) == nil)
     }
 
+    @Test(arguments: [CGImagePropertyOrientation.up, .right])
+    func `JPEG thumbnails use the oriented original when the EXIF preview has black bars`(orientation: CGImagePropertyOrientation) throws {
+        let root = try VolumeFixtures.makeRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let url = root.appendingPathComponent("camera.JPG")
+        let jpeg = try Self.jpegWithPaddedPreview(orientation)
+        try jpeg.write(to: url)
+
+        // Ask for a grid-sized thumbnail without generating one from the original.
+        let file = try #require(CGImageSourceCreateWithURL(url as CFURL, nil))
+        let options: [CFString: Any] = [
+            kCGImageSourceThumbnailMaxPixelSize: VolumeThumbnailer.maxPixelSize,
+            kCGImageSourceCreateThumbnailFromImageIfAbsent: false,
+        ]
+        let preview = try #require(CGImageSourceCreateThumbnailAtIndex(file, 0, options as CFDictionary))
+        try #require(preview.width == 160 && preview.height == 120)
+        try #require(try Self.darkestPixel(preview) < 20)
+
+        let source = try VolumeCaptureSource(root: root)
+        let item = try #require(try source.loadItems().first)
+        let payload = try #require(try source.thumbnailPayload(for: item))
+        let grid = try #require(CGImageSourceCreateWithData(payload.data as CFData, nil).flatMap { CGImageSourceCreateImageAtIndex($0, 0, nil) })
+
+        let long = VolumeThumbnailer.maxPixelSize
+        let short = long * 2 / 3
+        #expect(grid.width == (orientation == .up ? long : short))
+        #expect(grid.height == (orientation == .up ? short : long))
+        #expect(try Self.darkestPixel(grid) > 230)
+        #expect(try Data(contentsOf: url) == jpeg)
+    }
+
+    private static func darkestPixel(_ image: CGImage) throws -> UInt8 {
+        var pixels = [UInt8](repeating: 0, count: image.width * image.height)
+        try pixels.withUnsafeMutableBytes { bytes in
+            let context = try #require(CGContext(
+                data: bytes.baseAddress, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: image.width,
+                space: CGColorSpaceCreateDeviceGray(), bitmapInfo: 0
+            ))
+            context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        }
+        return try #require(pixels.min())
+    }
+
+    private static func jpegWithPaddedPreview(_ orientation: CGImagePropertyOrientation) throws -> Data {
+        func whiteJPEG(width: Int, height: Int, padding: Int) throws -> Data {
+            let context = try #require(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: 0))
+            context.setFillColor(gray: 1, alpha: 1)
+            context.fill(CGRect(x: 0, y: padding, width: width, height: height - padding * 2))
+            let image = try #require(context.makeImage())
+            return try #require(VolumeThumbnailer.jpegData(image))
+        }
+        let original = try whiteJPEG(width: 960, height: 640, padding: 0)
+        let preview = try whiteJPEG(width: 160, height: 120, padding: 7)
+        // Little-endian TIFF inside EXIF. IFD0 gives orientation, IFD1 locates the JPEG.
+        var exif = PTPDataWriter()
+        exif.append(Data("Exif\0\0II".utf8))
+        let fields: [UInt16] = [
+            42, 8, 0, // TIFF header
+            1, 0x0112, 3, 1, 0, UInt16(orientation.rawValue), 0, 26, 0, // IFD0
+            3, 0x0103, 3, 1, 0, 6, 0, // IFD1, JPEG compression
+            0x0201, 4, 1, 0, 68, 0, // JPEG offset
+            0x0202, 4, 1, 0, UInt16(preview.count), 0, 0, 0, // JPEG length, end of IFD chain
+        ]
+        for field in fields {
+            exif.appendU16(field)
+        }
+        exif.append(preview)
+        var jpeg = Data([0xFF, 0xD8, 0xFF, 0xE1]) // SOI, APP1
+        jpeg.append(contentsOf: withUnsafeBytes(of: UInt16(exif.data.count + 2).bigEndian, Array.init))
+        return jpeg + exif.data + original.dropFirst(2)
+    }
+
     @Test
     func `A short QuickTime clip gets a native grid frame`() async throws {
         let root = try VolumeFixtures.makeRoot()

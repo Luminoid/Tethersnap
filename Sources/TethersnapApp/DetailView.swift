@@ -2,9 +2,9 @@ import AppKit
 import SwiftUI
 import TethersnapKit
 
-/// `.task(id:)` key for cell thumbnails: re-fires when the export that was
-/// blocking thumbnail fetches ends (generation bump), not just per item.
-struct ThumbnailRequest: Equatable {
+/// A refresh can replace a file at the same URL, and USB handles can be reused.
+/// Invalidate both the grid image and the inspector when the listing changes.
+struct CaptureRequestID: Hashable {
     let id: CaptureItem.ID
     let generation: Int
 }
@@ -77,28 +77,35 @@ struct DetailView: View {
 
     var body: some View {
         @Bindable var model = model
-        return Group {
-            switch model.phase {
-            case .noSource:
-                NoSourceView()
-            case .opening:
-                OpeningView(name: model.activeSource?.name ?? "")
-            case let .failed(message):
-                FailedView(message: message)
-            case .ready:
-                gridView
+        // Keep the resizable split and its divider below the shared toolbar.
+        return VStack(spacing: 0) {
+            Divider()
+            HSplitView {
+                sourceContent
+                    .frame(minWidth: Layout.thumbnailSide + 2 * Layout.spacingXL, maxWidth: .infinity, maxHeight: .infinity)
+                    .safeAreaInset(edge: .bottom) {
+                        StatusBar()
+                    }
+                if model.isInfoPresented {
+                    CaptureInfoInspector()
+                        .frame(minWidth: Layout.inspectorMinWidth, idealWidth: Layout.inspectorIdealWidth,
+                               maxWidth: Layout.inspectorMaxWidth, maxHeight: .infinity)
+                }
             }
-        }
-        // Fill the window first: the state screens are fit-sized, and the
-        // inset pins to the modified view's bounds, so without this the chip
-        // hugs the centered text instead of the edge.
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .safeAreaInset(edge: .bottom) {
-            StatusBar()
+            // Prevent the split from measuring the space under the floating source sidebar.
+            .padding(.leading, Layout.spacingXS)
         }
         .navigationTitle(model.activeSource?.name ?? "Tethersnap")
         .navigationSubtitle(model.phase == .ready ? "\(L10n.capturesCount(model.filteredItems.count)) · \(model.totalSizeLabel)" : "")
         .toolbar(id: "main") {
+            ToolbarItem(id: "refresh", placement: .navigation) {
+                Button(L10n.refresh, systemImage: "arrow.clockwise") {
+                    model.beginRefresh()
+                }
+                .help(L10n.helpRefresh)
+                .disabled(model.phase != .ready || model.isExporting)
+            }
+
             // Centered: the filter is the one control that changes what the
             // whole pane shows, so it sits in the middle like a tab strip.
             ToolbarItem(id: "filter", placement: .principal) {
@@ -108,18 +115,31 @@ struct DetailView: View {
                     }
                 }
                 .pickerStyle(.segmented)
+                .labelsHidden()
+                .accessibilityLabel(L10n.filterLabel)
                 .help(L10n.helpFilter)
                 .disabled(model.phase != .ready)
             }
 
             ToolbarItem(id: "viewMode") {
-                Picker(L10n.viewLabel, selection: $model.viewMode) {
-                    ForEach(AppModel.ViewMode.allCases) { mode in
-                        Label(mode.displayName, systemImage: mode.symbolName).tag(mode)
+                Menu {
+                    Picker(L10n.viewLabel, selection: $model.viewMode) {
+                        ForEach(AppModel.ViewMode.allCases) { mode in
+                            Label(mode.displayName, systemImage: mode.symbolName).tag(mode)
+                        }
                     }
+                    .pickerStyle(.inline)
+                    Divider()
+                    Picker(L10n.sortLabel, selection: $model.sortOrder) {
+                        ForEach(AppModel.SortOrder.allCases) { order in
+                            Text(order.displayName).tag(order)
+                        }
+                    }
+                    .pickerStyle(.inline)
+                } label: {
+                    Label(L10n.viewOptions, systemImage: model.viewMode.symbolName)
                 }
-                .pickerStyle(.segmented)
-                .help(L10n.helpViewMode)
+                .help(L10n.viewOptions)
                 .disabled(model.phase != .ready)
             }
 
@@ -127,34 +147,15 @@ struct DetailView: View {
                 ThumbnailScaleButton(model: model)
             }
 
-            ToolbarItem(id: "sort") {
-                Menu {
-                    Picker(L10n.sortLabel, selection: $model.sortOrder) {
-                        ForEach(AppModel.SortOrder.allCases) { order in
-                            Text(order.displayName).tag(order)
-                        }
-                    }
-                } label: {
-                    Label(L10n.sortLabel, systemImage: "arrow.up.arrow.down")
-                }
-                .help(L10n.helpSort)
-                .disabled(model.phase != .ready)
+            if #available(macOS 26, *) {
+                ToolbarSpacer(.fixed, placement: .primaryAction)
             }
 
-            ToolbarItem(id: "refresh") {
-                Button(L10n.refresh, systemImage: "arrow.clockwise") {
-                    model.beginRefresh()
-                }
-                .help(L10n.helpRefresh)
-                .disabled(model.phase != .ready || model.isExporting)
-            }
-
-            ToolbarItem(id: "fixDates") {
-                Button(L10n.fixDates, systemImage: "calendar.badge.clock") {
-                    model.chooseDateFixFolder()
-                }
-                .help(L10n.helpFixDates)
-                .disabled(model.isFixingDates || model.isPickingFolder)
+            ToolbarItem(id: "info", placement: .primaryAction) {
+                Toggle(L10n.info, systemImage: "info.circle", isOn: $model.isInfoPresented)
+                    .toggleStyle(.button)
+                    .help(model.isInfoPresented ? L10n.hideInfo : L10n.getInfo)
+                    .disabled(model.phase != .ready)
             }
 
             // Trailing and prominent, with its title: the action most people
@@ -164,6 +165,20 @@ struct DetailView: View {
                     .labelStyle(.titleAndIcon)
                     .buttonStyle(.borderedProminent)
             }
+        }
+    }
+
+    @ViewBuilder
+    private var sourceContent: some View {
+        switch model.phase {
+        case .noSource:
+            NoSourceView()
+        case .opening:
+            OpeningView(name: model.activeSource?.name ?? "")
+        case let .failed(message):
+            FailedView(message: message)
+        case .ready:
+            gridView
         }
     }
 
@@ -359,7 +374,7 @@ struct DetailView: View {
                     }
                 }
             } label: {
-                Label(exportLabel, systemImage: "square.and.arrow.down.on.square")
+                Label(exportLabel, systemImage: "square.and.arrow.down")
             } primaryAction: {
                 model.exportCommand()
             }
@@ -369,7 +384,7 @@ struct DetailView: View {
             Button {
                 model.chooseExportFolder(for: model.exportTargets)
             } label: {
-                Label(exportLabel, systemImage: "square.and.arrow.down.on.square")
+                Label(exportLabel, systemImage: "square.and.arrow.down")
             }
             .disabled(unavailable)
             .help(L10n.helpExport)
