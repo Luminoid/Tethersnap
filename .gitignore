@@ -32,8 +32,7 @@ buildServer.json
 *.log
 
 # Claude Code
-.claude/settings.local.json
-
-# Claude Code project guide (local)
 .claude/
+
+# Release disk images
 dist/
