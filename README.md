@@ -6,7 +6,7 @@
 
 > Export photos and videos from game consoles, cameras, and drives to a Mac. Free, open-source Mac app and CLI.
 
-Browse a Nintendo Switch or camera over USB, open a memory card or drive, or choose a folder on your Mac. Export originals to Finder, make MP4 copies of WebM clips for Photos, or restore capture dates from filenames and Sony clip records.
+Browse a Nintendo Switch or camera over USB, open a memory card or drive, or choose a folder on your Mac. Export originals to Finder, make MP4 copies of WebM and MKV clips for Photos, or restore capture dates from filenames and Sony clip records.
 
 Tethersnap started as a way to copy Switch 2 captures to a Mac. The console speaks plain PTP 1.00 without Android's MTP extensions. Tethersnap uses the baseline protocol over `IOUSBHost` and has been tested on both generations of Switch, from connecting and listing the album to retrieving thumbnails and exporting the original bytes.
 
@@ -21,7 +21,7 @@ Tethersnap started as a way to copy Switch 2 captures to a Mac. The console spea
 
 Tethersnap requires macOS 15 (Sequoia) or later. USB sources need a data cable. No additional drivers are required.
 
-This README describes `main`. DJI OSV support, in-app WebM playback, WebM thumbnails via FFmpeg and MP4 conversion were added after [0.3.0](CHANGELOG.md). To try them from source, run `make run-app` from a checkout. The DMG and Homebrew cask install the app. The [CLI examples](#cli) use Swift Package Manager from the checkout.
+This README describes `main`. Full-screen previews, DJI OSV support, and WebM and MKV playback, thumbnails and MP4 conversion were added after [0.3.0](CHANGELOG.md). To try them from source, run `make run-app` from a checkout. The DMG and Homebrew cask install the app. The [CLI examples](#cli) use Swift Package Manager from the checkout.
 
 [How Tethersnap talks to the Switch 2 over plain PTP](https://blog.luminoid.dev/Tethersnap-Switch-2-PTP-on-a-Mac/).
 
@@ -62,9 +62,12 @@ A film icon means the app has no frame to display. The clip can still be exporte
 
 | Source | Grid thumbnail | Double-click, Space, Return or ⌘Y |
 |--------|----------------|----------------------------------|
-| USB console or camera | Device thumbnail when supplied, including for videos. Only photos can fall back to reading the original. | Photos open in a preview sheet with Retry. Export videos to play them. |
+| USB console or camera | Device thumbnail when supplied, including for videos. Only photos can fall back to reading the original. | Photos open in the preview window with Retry. Export videos to play them. |
 | Local WebM | A frame from macOS when available, otherwise the first frame via optional `ffmpeg` | Plays in the app using WebKit, independently of FFmpeg |
-| Other files on drives or in folders | ImageIO for photos and AVFoundation for supported video, including MP4 and MOV | Opens in Quick Look |
+| Local MKV | A frame from macOS when available, otherwise the first frame via optional `ffmpeg` | Plays the original with `ffmpeg` and `ffprobe`, with selectable text subtitles |
+| Other files on drives or in folders | ImageIO for photos and AVFoundation for supported video, including MP4 and MOV | Uses Quick Look in the preview window |
+
+Click **Full Screen** in a photo or video preview to fill the display. Click the arrows at the top right or press Escape to return to the window. Press Escape again to close it.
 
 Click to select, ⌘-click to toggle or Shift-click for a range. Drag from a thumbnail or empty space to select a rectangle. Hold Shift or ⌘ while dragging to add to the selection. Use the arrow keys to move, ⌘A to select all and Escape to clear. **Show in Finder** is available for local items.
 
@@ -73,6 +76,14 @@ Click to select, ⌘-click to toggle or Shift-click for a range. Drag from a thu
 The app and CLI check the size of each original against the source when the size is known. If the transfer is short or the file grew, any previous copy stays in place. Exports also leave folders and symbolic links at the destination filename untouched.
 
 The app keeps the Mac awake during export, uses the capture date for the file modification time when available, and reports saved and skipped files separately. Press ⌘. to cancel and keep completed files. The app reconnects after an interrupted USB transfer.
+
+### MKV playback and subtitles
+
+[Install FFmpeg](#convert-webm-or-mkv-to-mp4) to play MKV files from folders and drives. Tethersnap decodes the first video and audio tracks directly in memory. Playback creates no temporary MP4. Preview resolution is limited to 1080p at up to 60 fps, including portrait video. Browsing, exporting originals and fixing Finder dates work without FFmpeg.
+
+Click the video or press Space to pause or resume. Move the pointer over the video to show the playback controls. Use **Subtitles** in the player to choose an embedded text track, select a matching subtitle file or turn subtitles **Off**. The same controls work in full screen.
+
+Place UTF-8 SRT, WebVTT, ASS or SSA files next to the video with the same base name. For example, `Trip.mkv` can use `Trip.srt` or `Trip.zh-Hans.srt`. Tethersnap displays plain text. Image subtitles and custom styling are unsupported. Embedded subtitles may take a moment to load on long clips.
 
 ### DJI cameras and drones
 
@@ -128,15 +139,15 @@ swift run tethersnap fixdates ~/Pictures/Tethersnap --dry-run
 
 USB and folder scans stop at a limit of 20,000 items. Generic folders are scanned up to six levels deep. On large drives, open smaller folders individually. Ctrl-C during a `pull` or `fixdates` run requests cancellation and keeps completed work. A cancelled run exits with status 130.
 
-### Convert WebM to MP4
+### Convert WebM or MKV to MP4
 
-Install [FFmpeg](https://formulae.brew.sh/formula/ffmpeg) with `brew install ffmpeg`. Grid thumbnails can use `ffmpeg` alone. Conversion requires both `ffmpeg` and `ffprobe`. Tethersnap looks in the process's `PATH`, `/opt/homebrew/bin` and `/usr/local/bin`.
+Install [FFmpeg](https://formulae.brew.sh/formula/ffmpeg) with `brew install ffmpeg`. Grid thumbnails can use `ffmpeg` alone. MKV playback and MP4 conversion require both `ffmpeg` and `ffprobe`. Tethersnap looks in the process's `PATH`, `/opt/homebrew/bin` and `/usr/local/bin`.
 
-Choose **File › Convert WebM to MP4…**, use the Export menu or right-click a local WebM. With no selection, the command converts all visible WebM clips. Other file types are left out. In the CLI, use `pull --folder <path> --all --for-photos`.
+Choose **File › Convert WebM or MKV to MP4…**, use the Export menu or right-click a local WebM or MKV. With no selection, the command converts all visible WebM and MKV clips. Other file types are left out. In the CLI, use `pull --folder <path> --all --for-photos`.
 
-Each copy ends in `-photos.mp4`. Standard clips use H.264, while PQ, HLG and 10-bit YUV 4:2:0 clips use 10-bit HEVC. Audio is encoded as AAC when present. The copy carries the capture date when available. Conversion skips existing nonempty copies in the app or with `--skip-existing` in the CLI. Otherwise the CLI reports an existing output as an error.
+WebM copies end in `-photos.mp4` and MKV copies in `-photos-mkv.mp4`, so clips with the same base name can share a folder. Standard clips use H.264, while PQ, HLG and 10-bit YUV 4:2:0 clips use 10-bit HEVC. Audio is encoded as AAC when present. The copy carries the capture date when available. Conversion skips existing nonempty copies in the app or with `--skip-existing` in the CLI. Otherwise the CLI reports an existing output as an error.
 
-In Photos, choose **File › Import** and select the MP4 copies. Regular export preserves the original WebM files.
+In Photos, choose **File › Import** and select the MP4 copies. Regular export preserves the original WebM and MKV files.
 
 ### Fix Dates from Filenames
 
@@ -146,7 +157,7 @@ Choose **File › Fix Dates from Filenames…** (⌘⇧D) or **Fix Dates…** at
 |--------|--------------|
 | JPEG, PNG, TIFF, HEIC and HEIF | Finder creation and modification dates, plus embedded capture metadata where supported |
 | MP4, M4V and MOV | Finder dates, movie header times and QuickTime metadata without re-encoding |
-| RAW, WebP, GIF, BMP, WebM, AVI, MTS, M2TS and OSV | Finder dates only |
+| RAW, WebP, GIF, BMP, WebM, MKV, AVI, MTS, M2TS and OSV | Finder dates only |
 
 If the movie structure prevents a safe metadata update, Fix Dates reports the file as unsupported and leaves it unchanged. A dry run leaves files and folders untouched.
 
@@ -188,7 +199,7 @@ The CLI writes `error:` and `warning:` lines to stderr and exits non-zero on fai
 
 | Target | Kind | Notes |
 |--------|------|-------|
-| TethersnapKit | library | PTP containers/datasets, transaction engine, `IOUSBHost` transport, capture sources, local thumbnails, WebM conversion and date repair |
+| TethersnapKit | library | PTP containers/datasets, transaction engine, `IOUSBHost` transport, capture sources, local thumbnails, MKV playback and text subtitles, MP4 conversion and date repair |
 | `tethersnap` | executable | CLI: `sources` / `probe` / `list` / `pull` / `fixdates` |
 | TethersnapApp | executable | SwiftUI Mac app; bundled via `make app` |
 
@@ -206,7 +217,7 @@ make app                # assemble .build/Tethersnap.app (release, ad-hoc signed
 make dist               # Developer ID signed + notarized DMG into dist/
 ```
 
-The protocol layer is hardware-independent: `MTPSession` runs against any `MTPTransport`, and the tests script exchanges (split headers, coalesced containers, zero-length packets) through a mock. The app tests render the grid at different image proportions and exercise source changes during refresh, preview and export. Volume, thumbnail and date tests use temporary directories and generated media. The WebM integration test runs when FFmpeg is available.
+The protocol layer is hardware-independent: `MTPSession` runs against any `MTPTransport`, and the tests script exchanges (split headers, coalesced containers, zero-length packets) through a mock. The app tests render the grid at different image proportions and exercise source changes during refresh, preview and export. Volume, thumbnail and date tests use temporary directories and generated media. The WebM and MKV integration tests run when FFmpeg is available.
 
 ### Releasing
 

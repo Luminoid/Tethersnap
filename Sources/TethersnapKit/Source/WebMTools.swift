@@ -1,26 +1,30 @@
 import Darwin
 import Foundation
 
-/// Shared local-only WebM input and subprocess handling for export and grid thumbnails.
+/// Shared local-only WebM and MKV input and subprocess handling for conversion and thumbnails.
 enum WebMTools {
     static let inputOptions = ["-protocol_whitelist", "file", "-f", "matroska"]
 
     enum Job {
         case conversion(String, CancelToken?)
         case thumbnail(deadline: ContinuousClock.Instant)
+        case probe(CancelToken)
+        case subtitles(CancelToken)
 
         func checkCancellation() throws {
             switch self {
             case let .conversion(_, token):
                 if token?.isCancelled == true { throw CancellationError() }
+            case let .probe(token), let .subtitles(token):
+                if token.isCancelled { throw CancellationError() }
             case let .thumbnail(deadline):
                 try Task.checkCancellation()
-                if deadline <= .now { throw ThumbnailError.timedOut }
+                if deadline <= .now { throw ToolError.timedOut }
             }
         }
     }
 
-    private enum ThumbnailError: Error {
+    private enum ToolError: Error {
         case failed
         case oversized
         case timedOut
@@ -45,12 +49,15 @@ enum WebMTools {
         let pipe = Pipe()
         process.standardInput = FileHandle.nullDevice
         process.standardOutput = pipe
-        // JPEG stdout must never contain diagnostic text.
+        // Never mix diagnostics with a JPEG, JSON document, or subtitle track.
         let outputLimit: Int
         switch job {
-        case .thumbnail:
+        case .thumbnail, .probe:
             process.standardError = FileHandle.nullDevice
             outputLimit = 1 << 20
+        case .subtitles:
+            process.standardError = FileHandle.nullDevice
+            outputLimit = 8 << 20
         case .conversion:
             process.standardError = pipe
             outputLimit = 32768
@@ -83,7 +90,7 @@ enum WebMTools {
             let chunk = buffer.prefix(count)
             output.append(contentsOf: chunk)
             if output.count > outputLimit {
-                if case .thumbnail = job { throw ThumbnailError.oversized }
+                guard case .conversion = job else { throw ToolError.oversized }
                 output.removeFirst(output.count - outputLimit)
             }
             if let onLine {
@@ -103,9 +110,9 @@ enum WebMTools {
         }
         try job.checkCancellation()
         guard process.terminationStatus == 0 else {
-            guard case let .conversion(filename, _) = job else { throw ThumbnailError.failed }
-            TethersnapLog.error(.volume, "WebM conversion tool exited with status \(process.terminationStatus)", private: String(data: output, encoding: .utf8))
-            throw WebMPhotosExporter.ConversionError.failed(filename)
+            guard case let .conversion(filename, _) = job else { throw ToolError.failed }
+            TethersnapLog.error(.volume, "Matroska conversion tool exited with status \(process.terminationStatus)", private: String(data: output, encoding: .utf8))
+            throw MatroskaPhotosExporter.ConversionError.failed(filename)
         }
         return output
     }

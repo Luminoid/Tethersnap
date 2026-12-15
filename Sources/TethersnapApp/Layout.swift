@@ -39,6 +39,12 @@ enum Layout {
     static let progressBarWidth: CGFloat = 240
     static let previewMinWidth: CGFloat = 640
     static let previewMinHeight: CGFloat = 360
+    static let previewDefaultSize = CGSize(width: 880, height: 560)
+    static let previewControlSize: CGFloat = 44
+    static let playerVolumeWidth: CGFloat = 76
+    static let playerBarMaxWidth: CGFloat = 760
+    static let subtitleFont: Font = .title2.weight(.semibold)
+    static let playerTimeFont: Font = .caption.monospacedDigit()
     static let windowMinWidth: CGFloat = 820
     static let windowMinHeight: CGFloat = 480
     static let windowDefaultSize = CGSize(width: 1040, height: 680)
@@ -58,6 +64,7 @@ enum Layout {
     static let warningColor: Color = .orange
     /// Glyphs drawn over a thumbnail (video badge, selection checkmark).
     static let overlayGlyphColor: Color = .white
+    static let previewBackdrop: Color = .black
     /// Status dot per phase.
     static let statusIdleColor: Color = .gray
     static let statusBusyColor: Color = .orange

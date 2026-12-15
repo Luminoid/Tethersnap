@@ -19,7 +19,7 @@
 "error.no_open_source" = "No source is open.";
 "error.download_size_mismatch" = "Could not export “%1$@”. Expected %2$lld bytes but received %3$lld. Refresh the source and try again.";
 "error.invalid_filename" = "The source reported an unusable filename (\"%@\"); the item was not exported.";
-"error.webm.missing_tools" = "Exporting WebM for Photos requires FFmpeg. Install it with brew install ffmpeg.";
+"error.webm.missing_tools" = "Converting WebM or MKV to MP4 requires FFmpeg. Install it with brew install ffmpeg.";
 "error.webm.output_exists" = "“%@” already exists. Choose another export folder or rename the existing file.";
 "error.webm.failed" = "Could not convert “%@” to MP4. Check that the clip can still be played.";
 

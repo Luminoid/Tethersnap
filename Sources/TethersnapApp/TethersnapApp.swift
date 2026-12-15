@@ -15,9 +15,7 @@ struct TethersnapApp: App {
     }
 
     var body: some Scene {
-        // A single window by design: previews and selection are shared app
-        // state, so extra windows would mirror one another (one open source,
-        // one window).
+        // One browser owns the source, selection and its preview window.
         Window("Tethersnap", id: "main") {
             ContentView()
                 .environment(model)
@@ -44,10 +42,10 @@ struct TethersnapApp: App {
 
                 exportMenuItem
 
-                Button(L10n.exportWebMForPhotos) {
+                Button(L10n.convertForPhotos) {
                     model.chooseExportFolder(for: model.exportTargets, forPhotos: true)
                 }
-                .disabled(model.phase != .ready || model.isExporting || model.isPickingFolder || !model.exportTargets.contains(where: \.isLocalWebM))
+                .disabled(model.phase != .ready || model.isExporting || model.isPickingFolder || !model.exportTargets.contains(where: \.canConvertForPhotos))
 
                 Button(L10n.fixDates) {
                     model.chooseDateFixFolder()
@@ -168,8 +166,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var model: AppModel?
     private var didCleanUp = false
 
-    /// One window, and it holds the console or camera claim: with it closed
-    /// there is no UI left to release the device, so closing quits.
+    /// Closing the browser also dismisses its preview and releases the device.
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         true
     }

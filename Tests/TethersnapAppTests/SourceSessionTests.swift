@@ -201,6 +201,22 @@ struct SourceSessionTests {
     }
 
     @Test
+    func `A refresh or source switch closes the active preview even when a handle is reused`() async throws {
+        let model = AppModel(service: SourceService { TestCamera($0) })
+        await model.open(first)
+        let item = try #require(model.items.first)
+        model.preview(item)
+
+        await model.refresh()
+        #expect(model.previewItem == nil)
+
+        model.preview(item)
+        await model.open(second)
+        #expect(model.items.first?.id == item.id)
+        #expect(model.previewItem == nil)
+    }
+
+    @Test
     func `Preview follows the selection even when the range anchor is elsewhere`() async throws {
         let model = AppModel(service: SourceService { TestCamera($0) })
         await model.open(first)

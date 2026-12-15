@@ -63,10 +63,22 @@ public struct CaptureItem: Identifiable, Sendable, Equatable {
         if case let .file(url) = origin { url } else { nil }
     }
 
-    /// A WebM clip that can be read directly from a volume or folder.
-    public var isLocalWebM: Bool {
-        kind == .video && fileURL != nil && Self.fileExtension(of: filename) == "webm"
+    enum MatroskaFormat: String {
+        case webm
+        case mkv
     }
+
+    /// The FFmpeg paths require a file on disk. USB videos stay export-only.
+    var localMatroskaFormat: MatroskaFormat? {
+        guard kind == .video, fileURL?.isFileURL == true else { return nil }
+        return MatroskaFormat(rawValue: Self.fileExtension(of: filename))
+    }
+
+    public var isLocalWebM: Bool { localMatroskaFormat == .webm }
+    public var isLocalMKV: Bool { localMatroskaFormat == .mkv }
+
+    /// Whether this item is eligible for the optional MP4 conversion.
+    public var canConvertForPhotos: Bool { localMatroskaFormat != nil }
 
     /// `folderName` as a directory name an export can create: `/` and `:`
     /// (which the Finder would show as `/`) become `-`, whitespace collapses,
@@ -140,7 +152,7 @@ public struct CaptureItem: Identifiable, Sendable, Equatable {
     ]).union(rawExtensions)
 
     static let videoExtensions: Set<String> = [
-        "mp4", "mov", "m4v", "webm", "avi", "mts", "m2ts", "osv",
+        "mp4", "mov", "m4v", "webm", "mkv", "avi", "mts", "m2ts", "osv",
     ]
 
     static func fileExtension(of filename: String) -> String {

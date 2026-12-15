@@ -55,8 +55,8 @@ struct CaptureCell: View {
             Button(L10n.getInfo, systemImage: "info.circle") { model.showInfo(for: item) }
             Divider()
             Button(L10n.menuExport, systemImage: "square.and.arrow.down") { onExport() }
-            if item.isLocalWebM {
-                Button(L10n.exportWebMForPhotos) { model.chooseExportFolder(for: [item], forPhotos: true) }
+            if item.canConvertForPhotos {
+                Button(L10n.convertForPhotos) { model.chooseExportFolder(for: [item], forPhotos: true) }
                     .disabled(model.phase != .ready || model.isExporting || model.isPickingFolder)
             }
             if let url = item.fileURL {

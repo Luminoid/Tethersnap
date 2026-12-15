@@ -1,8 +1,11 @@
 import Foundation
 
-/// Converts local WebM clips into MP4 files for Apple Photos using FFmpeg.
+/// Original name retained for callers that export WebM clips.
+public typealias WebMPhotosExporter = MatroskaPhotosExporter
+
+/// Converts local WebM and MKV clips into MP4 files for Apple Photos using FFmpeg.
 /// Call off the main thread. Only a complete conversion is moved into place.
-public struct WebMPhotosExporter: Sendable {
+public struct MatroskaPhotosExporter: Sendable {
     private let ffmpeg: URL
     private let ffprobe: URL
 
@@ -17,13 +20,16 @@ public struct WebMPhotosExporter: Sendable {
     public func export(_ destination: ExportDestination, skipExisting: Bool, cancelToken: CancelToken?,
                        progress: ((Double) -> Void)? = nil) throws -> DownloadResult {
         let item = destination.item
-        guard item.isLocalWebM, let input = item.fileURL else { throw CaptureSourceError.foreignItem }
+        guard item.canConvertForPhotos, let input = item.fileURL else { throw CaptureSourceError.foreignItem }
         guard DownloadWriter.isUsableFilename(item.exportFilename) else { throw CaptureSourceError.invalidFilename(item.filename) }
         let job = WebMTools.Job.conversion(item.filename, cancelToken)
         try job.checkCancellation()
 
         let stem = (item.exportFilename as NSString).deletingPathExtension
-        let output = destination.directory.appendingPathComponent("\(stem)-photos.mp4", isDirectory: false)
+        // Keep existing WebM names and make the two suffixes disjoint, even
+        // for conversions made in separate selections with skipExisting on.
+        let suffix = item.isLocalMKV ? "-photos-mkv.mp4" : "-photos.mp4"
+        let output = destination.directory.appendingPathComponent(stem + suffix, isDirectory: false)
         let fileManager = FileManager.default
         let existing = try? output.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey, .isSymbolicLinkKey])
         if skipExisting, existing?.isRegularFile == true, existing?.isSymbolicLink != true, (existing?.fileSize ?? 0) > 0 {
@@ -34,7 +40,8 @@ public struct WebMPhotosExporter: Sendable {
         }
 
         let inputOptions = WebMTools.inputOptions
-        let probeOptions = ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=pix_fmt,color_transfer:format=duration", "-of", "json"]
+        // Uppercase V excludes cover art attached to the container.
+        let probeOptions = ["-v", "error", "-select_streams", "V:0", "-show_entries", "stream=pix_fmt,color_transfer:format=duration", "-of", "json"]
         let probe = try WebMTools.run(ffprobe, arguments: probeOptions + inputOptions + [input.path], job: job)
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase
@@ -52,7 +59,7 @@ public struct WebMPhotosExporter: Sendable {
         let duration = metadata.format.duration.flatMap(Double.init) ?? 0
         let dateOptions = item.date.map { ["-metadata", "creation_time=\($0.ISO8601Format())"] } ?? []
         let encode = ["-v", "error", "-xerror", "-abort_on", "empty_output_stream", "-nostdin", "-n", "-nostats", "-progress", "pipe:1"] + inputOptions + ["-i", input.path]
-            + ["-map", "0:v:0", "-map", "0:a?", "-vf", "pad=ceil(iw/2)*2:ceil(ih/2)*2"] + videoOptions
+            + ["-map", "0:V:0", "-map", "0:a?", "-vf", "pad=ceil(iw/2)*2:ceil(ih/2)*2"] + videoOptions
             + ["-preset", "fast", "-crf", "18", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart"]
             + dateOptions + ["-f", "mp4", temporary.path]
         _ = try WebMTools.run(ffmpeg, arguments: encode, job: job) { line in

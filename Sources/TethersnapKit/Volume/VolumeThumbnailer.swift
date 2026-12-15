@@ -40,7 +40,7 @@ enum VolumeThumbnailer {
     }
 
     private enum VideoThumbnailError: Error {
-        case webMFallbackFailed(Error, native: Error?)
+        case matroskaFallbackFailed(Error, native: Error?)
     }
 
     /// Only the caller knows whether the fallback recovered a missing frame.
@@ -74,7 +74,7 @@ enum VolumeThumbnailer {
         } catch is CancellationError {
             return nil
         } catch {
-            failure = VideoThumbnailError.webMFallbackFailed(error, native: failure)
+            failure = VideoThumbnailError.matroskaFallbackFailed(error, native: failure)
         }
         guard !Task.isCancelled else { return nil }
         TethersnapLog.log(timedOut ? .warning : .debug, .volume, timedOut ? "video thumbnail timed out" : "no video thumbnail", private: url.path, error: failure)
@@ -83,11 +83,11 @@ enum VolumeThumbnailer {
 
     /// Read just the first frame so even sub-second clips have a thumbnail.
     /// No temporary files, conversion, or ffprobe installation needed.
-    static func webMThumbnail(at url: URL, ffmpeg: URL? = WebMTools.executable("ffmpeg"), timeout: Duration = .seconds(3)) throws -> Data? {
+    static func matroskaThumbnail(at url: URL, ffmpeg: URL? = WebMTools.executable("ffmpeg"), timeout: Duration = .seconds(3)) throws -> Data? {
         guard let ffmpeg else { return nil }
         let scale = "scale='min(iw,\(maxPixelSize))':'min(ih,\(maxPixelSize))':force_original_aspect_ratio=decrease"
         let arguments = ["-nostdin", "-v", "error"] + WebMTools.inputOptions
-            + ["-i", url.path, "-map", "0:v:0", "-frames:v", "1", "-vf", scale, "-c:v", "mjpeg", "-q:v", "4", "-f", "image2pipe", "pipe:1"]
+            + ["-i", url.path, "-map", "0:V:0", "-frames:v", "1", "-vf", scale, "-c:v", "mjpeg", "-q:v", "4", "-f", "image2pipe", "pipe:1"]
         let jpeg = try WebMTools.run(ffmpeg, arguments: arguments, job: .thumbnail(deadline: .now + timeout))
         return jpeg.isEmpty ? nil : jpeg
     }

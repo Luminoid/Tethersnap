@@ -1,8 +1,8 @@
-import QuickLook
 import SwiftUI
 
 struct ContentView: View {
     @Environment(AppModel.self) private var model
+    @State private var previewWindow: PreviewWindow?
 
     var body: some View {
         @Bindable var model = model
@@ -14,10 +14,17 @@ struct ContentView: View {
         }
         .frame(minWidth: Layout.windowMinWidth, minHeight: Layout.windowMinHeight)
         .task { model.start() }
-        .sheet(item: $model.previewItem) { item in
-            PreviewSheet(item: item)
+        .onChange(of: model.previewRevision) {
+            guard let item = model.previewItem else {
+                if let previewWindow, previewWindow.isVisible { previewWindow.close() }
+                previewWindow = nil
+                return
+            }
+            let window = previewWindow ?? PreviewWindow()
+            previewWindow = window
+            window.show(item, model: model)
         }
-        .quickLookPreview($model.quickLookURL)
+        .onDisappear { previewWindow?.close() }
         .sheet(isPresented: $model.dateFixSheetPresented) {
             DateFixSheet()
         }

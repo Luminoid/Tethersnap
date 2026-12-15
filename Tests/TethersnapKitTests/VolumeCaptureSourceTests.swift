@@ -170,8 +170,8 @@ struct VolumeCaptureSourceTests {
         #expect(items.map(\.folderName) == ["100CANON", "101CANON"])
     }
 
-    @Test
-    func `Download copies the bytes, stamps the date, skips same-size files, and honors cancel`() throws {
+    @Test(arguments: ["2026082917051200-CAFE.jpg", "Game_20260830123505.MKV"])
+    func `Download copies the bytes, stamps the date, skips same-size files, and honors cancel`(filename: String) throws {
         let root = try VolumeFixtures.makeRoot("download")
         let destination = try VolumeFixtures.makeRoot("export")
         defer {
@@ -179,13 +179,14 @@ struct VolumeCaptureSourceTests {
             try? FileManager.default.removeItem(at: destination)
         }
         let body = Data((0 ..< 3_000_000).map { UInt8($0 % 251) }) // crosses the 1 MiB chunk size
-        try VolumeFixtures.populate(root, ["2026082917051200-CAFE.jpg"], contents: body)
+        try VolumeFixtures.populate(root, [filename], contents: body)
         let source = try VolumeCaptureSource(root: root)
         let item = try #require(try source.loadItems().first)
 
         var reports: [Int64] = []
         let result = try source.download(item, to: destination, skipExisting: false, cancelToken: nil) { written, _ in reports.append(written) }
         #expect(!result.skippedExisting)
+        #expect(result.url.lastPathComponent == filename)
         #expect(try Data(contentsOf: result.url) == body)
         #expect(reports.last == Int64(body.count))
         #expect(reports.count >= 3)
@@ -347,18 +348,12 @@ struct VolumeCaptureSourceTests {
         #expect(payload.data.starts(with: [0xFF, 0xD8]))
     }
 
-    @Test(.enabled(if: WebMTools.executable("ffmpeg") != nil))
-    func `A short portrait WebM gets a bounded JPEG without changing the original`() throws {
+    @Test(.enabled(if: WebMTools.executable("ffmpeg") != nil), arguments: ["WEBM", "MKV"])
+    func `A short portrait WebM or MKV gets a bounded JPEG without changing the original`(ext: String) throws {
         let root = try VolumeFixtures.makeRoot()
         defer { try? FileManager.default.removeItem(at: root) }
-        let url = root.appendingPathComponent("Test clip.WEBM")
-        let generator = Process()
-        let ffmpeg = try #require(WebMTools.executable("ffmpeg"))
-        generator.executableURL = ffmpeg
-        generator.arguments = ["-nostdin", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=360x640", "-frames:v", "1", "-c:v", "libvpx-vp9", url.path]
-        try generator.run()
-        generator.waitUntilExit()
-        try #require(generator.terminationStatus == 0)
+        let url = root.appendingPathComponent("Test clip.\(ext)")
+        try Self.writeMatroskaClip(to: url)
         let original = try Data(contentsOf: url)
 
         let source = try VolumeCaptureSource(root: root)
@@ -377,6 +372,42 @@ struct VolumeCaptureSourceTests {
         #expect(image.width * 16 == image.height * 9)
         #expect(try Data(contentsOf: url) == original)
         #expect(try FileManager.default.contentsOfDirectory(atPath: root.path) == [url.lastPathComponent])
+    }
+
+    @Test(.enabled(if: WebMTools.executable("ffmpeg") != nil && WebMTools.executable("ffprobe") != nil))
+    func `Photos conversion keeps separate MP4 copies of a WebM and MKV sharing a name`() throws {
+        let root = try VolumeFixtures.makeRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let destination = root.appendingPathComponent("Output", isDirectory: true)
+        try Self.writeMatroskaClip(to: root.appendingPathComponent("Test clip.webm"))
+        try Self.writeMatroskaClip(to: root.appendingPathComponent("Test clip.mkv"))
+        let items = try VolumeCaptureSource(root: root).loadItems().matching(.video)
+        let converter = try MatroskaPhotosExporter()
+
+        try #require(items.count == 2)
+        for item in items {
+            let target = ExportDestination(item: item, directory: destination)
+            let source = try #require(item.fileURL)
+            let original = try Data(contentsOf: source)
+            let saved = try converter.export(target, skipExisting: true, cancelToken: nil)
+            let repeated = try converter.export(target, skipExisting: true, cancelToken: nil)
+
+            #expect(!saved.skippedExisting)
+            #expect(repeated.skippedExisting)
+            #expect(try Data(contentsOf: saved.url).dropFirst(4).starts(with: "ftyp".utf8))
+            #expect(try Data(contentsOf: source) == original)
+        }
+        #expect(try FileManager.default.contentsOfDirectory(atPath: destination.path).sorted() == ["Test clip-photos-mkv.mp4", "Test clip-photos.mp4"])
+    }
+
+    private static func writeMatroskaClip(to url: URL) throws {
+        let generator = Process()
+        let ffmpeg = try #require(WebMTools.executable("ffmpeg"))
+        generator.executableURL = ffmpeg
+        generator.arguments = ["-nostdin", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=360x640", "-frames:v", "1", "-c:v", "libvpx-vp9", url.path]
+        try generator.run()
+        generator.waitUntilExit()
+        try #require(generator.terminationStatus == 0)
     }
 
     @Test
@@ -400,7 +431,7 @@ struct VolumeCaptureSourceTests {
         for tool in [nil, URL(fileURLWithPath: "/usr/bin/true")] {
             let logs = Self.thumbnailLogs {
                 let jpeg = VolumeThumbnailer.jpegThumbnail(forVideoAt: url) {
-                    try VolumeThumbnailer.webMThumbnail(at: url, ffmpeg: tool, timeout: .zero)
+                    try VolumeThumbnailer.matroskaThumbnail(at: url, ffmpeg: tool, timeout: .zero)
                 }
                 #expect(jpeg == nil)
             }

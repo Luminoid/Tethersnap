@@ -29,7 +29,7 @@ extension AppModel {
 
     /// Explicit folder and format actions always ask for a destination.
     func chooseExportFolder(for targets: [CaptureItem], forPhotos: Bool = false) {
-        let targets = forPhotos ? targets.filter(\.isLocalWebM) : targets
+        let targets = forPhotos ? targets.filter(\.canConvertForPhotos) : targets
         guard phase == .ready, !isExporting, !isPickingFolder, !targets.isEmpty else { return }
         let request = SourceService.ExportRequest(items: targets, generation: openGeneration, groupedByFolder: viewMode == .byFolder)
         runUIAction { await $0.pickExportFolder(for: request, forPhotos: forPhotos) }

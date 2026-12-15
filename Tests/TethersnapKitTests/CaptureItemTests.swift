@@ -12,10 +12,28 @@ struct CaptureItemTests {
         #expect(CaptureItem.kind(forFilename: "IMG_0001.CR3") == .image)
         #expect(CaptureItem.kind(forFilename: "DSC_0001.NEF") == .image)
         #expect(CaptureItem.kind(forFilename: "clip.webm") == .video)
+        #expect(CaptureItem.kind(forFilename: "clip.MkV") == .video)
         #expect(CaptureItem.kind(forFilename: "clip.MOV") == .video)
         #expect(CaptureItem.kind(forFilename: "clip.m2ts") == .video)
         #expect(CaptureItem.kind(forFilename: "notes.txt") == nil)
         #expect(CaptureItem.kind(forFilename: "noextension") == nil)
+    }
+
+    @Test
+    func `Only local MKV and WebM videos are eligible for Photos conversion`() throws {
+        let mkv = makeItem("clip.MKV", kind: .video)
+        let webM = makeItem("clip.webm", kind: .video)
+        let usb = CaptureItem(handle: 1, storageID: 1, filename: "clip.mkv", kind: .video, sizeInBytes: 1, date: nil)
+        let remote = try #require(URL(string: "https://example.com/clip.mkv"))
+
+        #expect(mkv.isLocalMKV && !mkv.isLocalWebM)
+        #expect(webM.isLocalWebM && !webM.isLocalMKV)
+        #expect(mkv.canConvertForPhotos && webM.canConvertForPhotos)
+        #expect(!makeItem("clip.mkv", kind: .image).canConvertForPhotos)
+        #expect(!makeItem("clip.mp4", kind: .video).canConvertForPhotos)
+        #expect(CaptureItem.kind(forFilename: usb.filename, objectFormat: 0x3000) == .video)
+        #expect(!usb.isLocalMKV && !usb.canConvertForPhotos)
+        #expect(!CaptureItem(origin: .file(remote), filename: "clip.mkv", kind: .video, sizeInBytes: 1, date: nil).canConvertForPhotos)
     }
 
     @Test

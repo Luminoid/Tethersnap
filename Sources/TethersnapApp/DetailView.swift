@@ -393,8 +393,8 @@ struct DetailView: View {
     private var exportMenu: some View {
         let unavailable = model.phase != .ready || model.exportTargets.isEmpty || model.isExporting || model.isPickingFolder
         let remembered = model.rememberedExportFolder
-        let hasWebM = model.exportTargets.contains(where: \.isLocalWebM)
-        if remembered != nil || hasWebM {
+        let canConvert = model.exportTargets.contains(where: \.canConvertForPhotos)
+        if remembered != nil || canConvert {
             Menu {
                 if let remembered {
                     Button(L10n.exportToFolder(remembered.lastPathComponent)) {
@@ -404,8 +404,8 @@ struct DetailView: View {
                 Button(L10n.chooseFolder) {
                     model.chooseExportFolder(for: model.exportTargets)
                 }
-                if hasWebM {
-                    Button(L10n.exportWebMForPhotos) {
+                if canConvert {
+                    Button(L10n.convertForPhotos) {
                         model.chooseExportFolder(for: model.exportTargets, forPhotos: true)
                     }
                 }

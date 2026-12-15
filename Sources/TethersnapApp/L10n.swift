@@ -75,7 +75,7 @@ enum L10n {
     static var refresh: String { localized("toolbar.refresh") }
     static var helpRefresh: String { localized("help.refresh") }
     static var menuExport: String { localized("menu.export") }
-    static var exportWebMForPhotos: String { localized("menu.export_webm_for_photos") }
+    static var convertForPhotos: String { localized("menu.convert_for_photos") }
     static var deselectAll: String { localized("menu.deselect_all") }
     static var cancelExport: String { localized("menu.cancel_export") }
     static var helpCancelExport: String { localized("help.cancel_export") }
@@ -114,12 +114,36 @@ enum L10n {
     }
 
     static var preview: String { localized("preview.title") }
+    static var previewUnavailable: String { localized("preview.unavailable") }
     static var previewVideoHint: String { localized("preview.video_hint") }
     static var previewWebMFailed: String { localized("preview.webm_failed") }
+    static var previewMKVMissingTools: String { localized("preview.mkv_missing_tools") }
+    static var previewMKVFailed: String { localized("preview.mkv_failed") }
+    static var enterFullScreen: String { localized("preview.enter_full_screen") }
+    static var exitFullScreen: String { localized("preview.exit_full_screen") }
     static var showItemInFinder: String { localized("cell.show_in_finder") }
     static var helpGridDrag: String { localized("cell.help_drag") }
     static var close: String { localized("common.close") }
     static var cancel: String { localized("common.cancel") }
+
+    // MARK: - MKV playback
+
+    static var play: String { localized("player.play") }
+    static var pause: String { localized("player.pause") }
+    static var replay: String { localized("player.replay") }
+    static var mute: String { localized("player.mute") }
+    static var unmute: String { localized("player.unmute") }
+    static var volume: String { localized("player.volume") }
+    static var playbackPosition: String { localized("player.playback_position") }
+    static var loadingVideo: String { localized("player.loading_video") }
+    static var subtitles: String { localized("player.subtitles") }
+    static var subtitlesOff: String { localized("player.subtitles_off") }
+    static var subtitlesUnavailable: String { localized("player.subtitles_unavailable") }
+    static var subtitleFailed: String { localized("player.subtitle_failed") }
+
+    static func subtitleTrack(_ index: Int) -> String {
+        String(format: localized("player.subtitle_track"), index)
+    }
 
     // MARK: - Info inspector
 

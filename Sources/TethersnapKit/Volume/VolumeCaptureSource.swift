@@ -88,14 +88,14 @@ public final class VolumeCaptureSource: CaptureSource {
     }
 
     /// Images use ImageIO (RAW included). Videos use AVFoundation first,
-    /// then optional FFmpeg for local WebM clips without a native frame.
+    /// then optional FFmpeg for local WebM and MKV clips without a native frame.
     public func thumbnailPayload(for item: CaptureItem) throws -> ThumbnailPayload? {
         let url = try Self.fileURL(of: item)
         let data: Data? = switch item.kind {
         case .image: VolumeThumbnailer.jpegThumbnail(forImageAt: url)
         case .video:
             VolumeThumbnailer.jpegThumbnail(forVideoAt: url) {
-                item.isLocalWebM ? try VolumeThumbnailer.webMThumbnail(at: url) : nil
+                item.localMatroskaFormat != nil ? try VolumeThumbnailer.matroskaThumbnail(at: url) : nil
             }
         }
         return data.map { ThumbnailPayload(data: $0, isComplete: true) }

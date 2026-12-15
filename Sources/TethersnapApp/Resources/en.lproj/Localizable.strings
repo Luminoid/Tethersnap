@@ -48,7 +48,7 @@
 "toolbar.refresh" = "Refresh";
 "help.refresh" = "Reload the list (⌘R)";
 "menu.export" = "Export…";
-"menu.export_webm_for_photos" = "Convert WebM to MP4…";
+"menu.convert_for_photos" = "Convert WebM or MKV to MP4…";
 "menu.export_to" = "Export to \"%@\"";
 "menu.deselect_all" = "Deselect All";
 "menu.cancel_export" = "Cancel Export";
@@ -71,8 +71,26 @@
 "kind.video" = "Video";
 "kind.raw" = "RAW";
 "preview.title" = "Preview";
+"preview.unavailable" = "Quick Look couldn’t open this preview.";
 "preview.video_hint" = "Videos play after export.";
 "preview.webm_failed" = "This WebM clip couldn’t be played.";
+"player.play" = "Play";
+"player.pause" = "Pause";
+"player.replay" = "Replay";
+"player.mute" = "Mute";
+"player.unmute" = "Unmute";
+"player.volume" = "Volume";
+"player.playback_position" = "Playback Position";
+"player.loading_video" = "Opening video…";
+"player.subtitles" = "Subtitles";
+"player.subtitles_off" = "Off";
+"player.subtitles_unavailable" = "No text subtitles available";
+"player.subtitle_failed" = "Couldn’t load these subtitles.";
+"player.subtitle_track" = "Track %lld";
+"preview.mkv_missing_tools" = "MKV playback requires FFmpeg. Install it with brew install ffmpeg. You can still export the original.";
+"preview.mkv_failed" = "Couldn’t play this MKV. Check that the file is available and readable.";
+"preview.enter_full_screen" = "Full Screen";
+"preview.exit_full_screen" = "Exit Full Screen";
 "cell.show_in_finder" = "Show in Finder";
 "cell.help_drag" = "Drag to select. Hold Shift or ⌘ to add to the selection.";
 "common.close" = "Close";
@@ -119,7 +137,7 @@
 
 /* Fix dates from filenames */
 "datefix.title" = "Fix Dates from Filenames";
-"datefix.explainer" = "Reads the timestamp in each filename and sets the Finder dates to match. It also embeds the date in JPEG, PNG, TIFF, and HEIC photos and patches the header in MP4, M4V, and MOV videos. RAW, WebP, GIF, BMP, WebM, AVI, MTS, M2TS, and OSV files get Finder dates only.";
+"datefix.explainer" = "Reads the timestamp in each filename and sets the Finder dates to match. It also embeds the date in JPEG, PNG, TIFF, and HEIC photos and patches the header in MP4, M4V, and MOV videos. RAW, WebP, GIF, BMP, WebM, MKV, AVI, MTS, M2TS, and OSV files get Finder dates only.";
 "datefix.folder" = "Folder";
 "datefix.change_folder" = "Change…";
 "datefix.include_subfolders" = "Include subfolders";

@@ -85,10 +85,12 @@ final class AppModel {
 
     var selection: Set<CaptureItem.ID> = [] { didSet { updateSelectionDerived() } }
     var isInfoPresented = false
-    /// PTP item or WebM clip shown in the custom preview sheet.
-    var previewItem: CaptureItem?
-    /// File-backed item shown by Quick Look.
-    var quickLookURL: URL?
+    /// Opening the same item again brings its existing preview to the front.
+    private(set) var previewRevision = 0
+    var previewItem: CaptureItem? {
+        didSet { previewRevision += 1 }
+    }
+
     var dateFixSheetPresented = false
 
     // MARK: - Run state
@@ -537,6 +539,7 @@ final class AppModel {
             // A path can now hold different bytes, even with the same size and date.
             clearThumbnailCache()
             thumbnailGeneration += 1
+            previewItem = nil
             items = reloaded
         } catch {
             guard generation == openGeneration else { return }
@@ -560,7 +563,6 @@ final class AppModel {
         thumbnailGeneration += 1
         isInfoPresented = false
         previewItem = nil
-        quickLookURL = nil
         exportSummary = nil
         dateFixSummary = nil
     }
@@ -707,14 +709,8 @@ final class AppModel {
         if let previewTarget { preview(previewTarget) }
     }
 
-    /// Quick Look handles local files. WebM uses WebKit in the same sheet
-    /// that fetches on-device previews for PTP items.
     func preview(_ item: CaptureItem) {
-        if let url = item.fileURL, !item.isLocalWebM {
-            quickLookURL = url
-        } else {
-            previewItem = item
-        }
+        previewItem = item
     }
 
     // MARK: - Thumbnails
@@ -753,7 +749,7 @@ final class AppModel {
         }
     }
 
-    /// Display-scale image for the preview sheet. A dismissed sheet or a
+    /// Display-scale image for a USB preview. A closed window or a
     /// superseded source must never overwrite the current preview cache.
     func fullImage(for item: CaptureItem) async throws -> NSImage {
         try Task.checkCancellation()

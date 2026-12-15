@@ -347,7 +347,7 @@ struct Pull: ParsableCommand {
     @Flag(help: "Skip files that already exist in the output folder.")
     var skipExisting = false
 
-    @Flag(help: "Export local WebM clips as MP4 for Apple Photos. Requires FFmpeg.")
+    @Flag(help: "Export local WebM and MKV clips as MP4 for Apple Photos. Requires FFmpeg.")
     var forPhotos = false
 
     @Option(name: [.short, .long], help: "Destination folder (default: ~/Pictures/Tethersnap).", completion: .directory)
@@ -374,7 +374,7 @@ struct Pull: ParsableCommand {
 
             let directory = out.map(CLIFormat.url) ?? TethersnapDefaults.exportFolder
             var items = try source.loadItems().matching(kinds.kindFilter).sortedNewestFirst()
-            if forPhotos { items = items.filter(\.isLocalWebM) }
+            if forPhotos { items = items.filter(\.canConvertForPhotos) }
             let wanted: [CaptureItem]
             if all {
                 wanted = items
@@ -390,7 +390,7 @@ struct Pull: ParsableCommand {
                     [item.filename, item.exportFilename] + (item.folderName.map { ["\($0)/\(item.filename)"] } ?? [])
                 })
                 for name in requested.subtracting(found).sorted() {
-                    let eligible = forPhotos ? " as a local WebM clip" : ""
+                    let eligible = forPhotos ? " as a local WebM or MKV clip" : ""
                     CLIOutput.printError("warning: '\(name)' not found\(eligible) on the source, skipping")
                 }
                 // Naming files and getting none of them is a failure, not an empty success.
@@ -401,13 +401,13 @@ struct Pull: ParsableCommand {
             }
 
             guard !wanted.isEmpty else {
-                print(forPhotos ? "No WebM clips to convert." : "Nothing to download.")
+                print(forPhotos ? "No local WebM or MKV clips to convert." : "Nothing to download.")
                 return
             }
 
             TemporaryFiles.reapStale(in: directory)
             let interrupt = CLIInterrupt()
-            let converter = forPhotos ? try WebMPhotosExporter() : nil
+            let converter = forPhotos ? try MatroskaPhotosExporter() : nil
             var downloaded = 0
             var skipped = 0
             var failed = 0
@@ -471,7 +471,7 @@ struct FixDates: AsyncParsableCommand {
         (Game_20260830123456.jpg, DJI_20260830123456_0001_D.MP4, Screenshot 2026-08-30 at 12.34.56.png). \
         Finder creation and modification dates are set for every matched file. The date is also written \
         to EXIF and XMP for JPEG, PNG, TIFF, and HEIC, and to QuickTime metadata for MP4, M4V, and MOV \
-        by patching the movie header and metadata box in place. RAW, WebP, GIF, BMP, WebM, AVI, MTS, \
+        by patching the movie header and metadata box in place. RAW, WebP, GIF, BMP, WebM, MKV, AVI, MTS, \
         M2TS, and OSV files get Finder dates only. A Sony clip's record (C0001M01.XML beside C0001.MP4, also \
         embedded in the clip) supplies the exact time with its zone, the camera make and model, and \
         the position when the camera had one, all embedded too; --no-clip-metadata ignores it. A date \

@@ -19,7 +19,7 @@
 "error.no_open_source" = "当前没有打开的来源。";
 "error.download_size_mismatch" = "无法导出“%1$@”。预计接收 %2$lld 字节，实际收到 %3$lld 字节。请刷新来源后重试。";
 "error.invalid_filename" = "来源报告了无法使用的文件名（“%@”），该项目未导出。";
-"error.webm.missing_tools" = "将 WebM 导出为照片可用的格式需要 FFmpeg。请运行 brew install ffmpeg 进行安装。";
+"error.webm.missing_tools" = "将 WebM 或 MKV 转换为 MP4 需要 FFmpeg。请运行 brew install ffmpeg 进行安装。";
 "error.webm.output_exists" = "“%@”已存在。请选择其他导出文件夹，或重命名现有文件。";
 "error.webm.failed" = "无法将“%@”转换为 MP4。请检查原视频能否播放。";
 

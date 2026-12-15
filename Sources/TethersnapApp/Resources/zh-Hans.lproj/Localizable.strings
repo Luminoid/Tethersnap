@@ -48,7 +48,7 @@
 "toolbar.refresh" = "刷新";
 "help.refresh" = "重新加载列表（⌘R）";
 "menu.export" = "导出…";
-"menu.export_webm_for_photos" = "将 WebM 转换为 MP4…";
+"menu.convert_for_photos" = "将 WebM 或 MKV 转换为 MP4…";
 "menu.export_to" = "导出到“%@”";
 "menu.deselect_all" = "取消全选";
 "menu.cancel_export" = "取消导出";
@@ -71,8 +71,26 @@
 "kind.video" = "视频";
 "kind.raw" = "RAW 照片";
 "preview.title" = "预览";
+"preview.unavailable" = "快速查看无法打开此预览。";
 "preview.video_hint" = "视频需导出后播放。";
 "preview.webm_failed" = "无法播放此 WebM 视频。";
+"player.play" = "播放";
+"player.pause" = "暂停";
+"player.replay" = "重新播放";
+"player.mute" = "静音";
+"player.unmute" = "取消静音";
+"player.volume" = "音量";
+"player.playback_position" = "播放进度";
+"player.loading_video" = "正在打开视频…";
+"player.subtitles" = "字幕";
+"player.subtitles_off" = "关闭";
+"player.subtitles_unavailable" = "没有可用的文本字幕";
+"player.subtitle_failed" = "无法载入此字幕。";
+"player.subtitle_track" = "字幕轨道 %lld";
+"preview.mkv_missing_tools" = "播放 MKV 需要 FFmpeg。请运行 brew install ffmpeg 进行安装。你仍可导出原文件。";
+"preview.mkv_failed" = "无法播放此 MKV 视频。请检查文件是否存在且可读取。";
+"preview.enter_full_screen" = "全屏";
+"preview.exit_full_screen" = "退出全屏";
 "cell.show_in_finder" = "在访达中显示";
 "cell.help_drag" = "拖动可框选，按住 Shift 或 ⌘ 键拖动可追加选择。";
 "common.close" = "关闭";
@@ -119,7 +137,7 @@
 
 /* 根据文件名修正日期 */
 "datefix.title" = "根据文件名修正日期";
-"datefix.explainer" = "读取每个文件名中的时间戳，并同步设置访达中的日期。JPEG、PNG、TIFF 和 HEIC 照片会写入内嵌日期，MP4、M4V 和 MOV 视频会就地更新文件头中的日期。RAW、WebP、GIF、BMP、WebM、AVI、MTS、M2TS 和 OSV 文件只更新访达日期。";
+"datefix.explainer" = "读取每个文件名中的时间戳，并同步设置访达中的日期。JPEG、PNG、TIFF 和 HEIC 照片会写入内嵌日期，MP4、M4V 和 MOV 视频会就地更新文件头中的日期。RAW、WebP、GIF、BMP、WebM、MKV、AVI、MTS、M2TS 和 OSV 文件只更新访达日期。";
 "datefix.folder" = "文件夹";
 "datefix.change_folder" = "更改…";
 "datefix.include_subfolders" = "包含子文件夹";

@@ -122,7 +122,7 @@ actor SourceService {
                   progress: @escaping @Sendable (Int, Double) -> Void) throws -> ExportOutcome {
         let source = try exportSource(for: request)
         let destinations = destinations(for: request, under: directory)
-        let converter = forPhotos ? try WebMPhotosExporter() : nil
+        let converter = forPhotos ? try MatroskaPhotosExporter() : nil
         // Reclaim stale UUID partials after an interrupted export, listing
         // each existing destination folder once, off main.
         for directory in Set(destinations.map(\.directory)) where FileSystem.isDirectory(directory) {
