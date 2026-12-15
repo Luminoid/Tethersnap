@@ -11,7 +11,7 @@ Browse a Nintendo Switch or camera over USB, open a memory card or drive, or cho
 Tethersnap started as a way to copy Switch 2 captures to a Mac. The console speaks plain PTP 1.00 without Android's MTP extensions. Tethersnap uses the baseline protocol over `IOUSBHost` and has been tested on both generations of Switch, from connecting and listing the album to retrieving thumbnails and exporting the original bytes.
 
 <p align="center">
-  <img src="Docs/app-grid.png" alt="Tethersnap Mac app connected to a Nintendo Switch 2, showing the photo and video grid with the sources sidebar" width="720">
+  <img src="Docs/app-grid.png" alt="An earlier version of Tethersnap showing a grid of screenshots from a Nintendo Switch 2" width="720">
 </p>
 
 ## Download
@@ -21,7 +21,7 @@ Tethersnap started as a way to copy Switch 2 captures to a Mac. The console spea
 
 Tethersnap requires macOS 15 (Sequoia) or later. USB sources need a data cable. No additional drivers are required.
 
-This README describes `main`. Full-screen previews, DJI OSV support, and WebM and MKV playback, thumbnails and MP4 conversion were added after [0.3.0](CHANGELOG.md). To try them from source, run `make run-app` from a checkout. The DMG and Homebrew cask install the app. The [CLI examples](#cli) use Swift Package Manager from the checkout.
+See the [0.4.0 changelog](CHANGELOG.md#040---2026-12-15) for what's new since 0.3.0. The DMG and Homebrew cask install the app. To run the app from source, use `make run-app`. The [CLI examples](#cli) use Swift Package Manager from the checkout.
 
 [How Tethersnap talks to the Switch 2 over plain PTP](https://blog.luminoid.dev/Tethersnap-Switch-2-PTP-on-a-Mac/).
 
@@ -224,7 +224,9 @@ The protocol layer is hardware-independent: `MTPSession` runs against any `MTPTr
 `make dist` runs the whole distribution pipeline: hardened-runtime Developer ID signature, notarize the app, staple, wrap in a DMG, notarize and staple the DMG, verify with Gatekeeper. Two one-time setups, and the target prints these instructions itself when either is missing:
 
 1. A **Developer ID Application** certificate in the keychain (create at [developer.apple.com](https://developer.apple.com/account/resources/certificates/list) or via Xcode → Settings → Accounts → Manage Certificates; requires the Account Holder role).
-2. Stored notarization credentials: `xcrun notarytool store-credentials tethersnap-notary --apple-id <email> --team-id <team> --password <app-specific password>`.
+2. A Keychain profile for notarization. If you need to create one, run `xcrun notarytool store-credentials luminoid-notary` and enter your Apple ID, team ID and app-specific password at the prompts.
+
+Run `make dist-prereqs` to check the signing identity and verify the profile with Apple before building. To use a different Keychain profile, run `make dist NOTARY_PROFILE=my-profile`. Only the profile name belongs in the Makefile.
 
 The result, `dist/Tethersnap-<version>.dmg`, is what a GitHub release attaches.
 

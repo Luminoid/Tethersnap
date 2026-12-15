@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 100 100">
+  <!-- macOS iconset: fit this full-bleed design in the central 824px of a transparent 1024px square, with a 185px corner radius, then export all sizes. -->
+  <defs>
+    <linearGradient id="blue" x2=".2" y2="1">
+      <stop stop-color="#16aaff"/>
+      <stop offset=".95" stop-color="#114ae2"/>
+    </linearGradient>
+  </defs>
+  <rect width="100" height="100" fill="url(#blue)"/>
+  <path d="M42 28v-8a3 3 0 0 1 3-3h10a3 3 0 0 1 3 3v8Z" fill="white" opacity=".66"/>
+  <rect x="38" y="30" width="24" height="30" rx="5" fill="white"/>
+  <rect x="46" y="55" width="8" height="29" rx="4" fill="white"/>
+</svg>

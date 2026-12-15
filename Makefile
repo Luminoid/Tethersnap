@@ -6,7 +6,7 @@ APP_BUNDLE = .build/$(APP_NAME).app
 
 # Distribution (make dist): Developer ID signing + notarized DMG.
 SIGN_ID ?= Developer ID Application
-NOTARY_PROFILE ?= tethersnap-notary
+NOTARY_PROFILE ?= luminoid-notary
 VERSION = $(shell /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" Support/Info.plist)
 DIST_DIR = dist
 DMG = $(DIST_DIR)/$(APP_NAME)-$(VERSION).dmg
@@ -72,14 +72,14 @@ dist: dist-prereqs app
 	rm -rf $(DIST_DIR)
 	mkdir -p $(DIST_DIR)/staging
 	ditto -c -k --keepParent $(APP_BUNDLE) $(DIST_DIR)/$(APP_NAME).zip
-	xcrun notarytool submit $(DIST_DIR)/$(APP_NAME).zip --keychain-profile $(NOTARY_PROFILE) --wait
+	xcrun notarytool submit $(DIST_DIR)/$(APP_NAME).zip --keychain-profile "$(NOTARY_PROFILE)" --wait
 	xcrun stapler staple $(APP_BUNDLE)
 	cp -R $(APP_BUNDLE) $(DIST_DIR)/staging/
 	cp THIRD_PARTY_LICENSES.md $(DIST_DIR)/staging/
 	ln -s /Applications $(DIST_DIR)/staging/Applications
 	hdiutil create -volname $(APP_NAME) -srcfolder $(DIST_DIR)/staging -ov -format UDZO $(DMG)
 	codesign --force --sign "$(SIGN_ID)" $(DMG)
-	xcrun notarytool submit $(DMG) --keychain-profile $(NOTARY_PROFILE) --wait
+	xcrun notarytool submit $(DMG) --keychain-profile "$(NOTARY_PROFILE)" --wait
 	xcrun stapler staple $(DMG)
 	rm -rf $(DIST_DIR)/staging $(DIST_DIR)/$(APP_NAME).zip
 	spctl -a -vv -t install $(DMG)
@@ -92,9 +92,9 @@ dist-prereqs:
 	  echo "(Account Holder role required; Xcode -> Settings -> Accounts -> Manage"; \
 	  echo "Certificates can also create it), download, double-click to install."; \
 	  exit 1; }
-	@xcrun notarytool history --keychain-profile $(NOTARY_PROFILE) >/dev/null 2>&1 || { \
-	  echo "error: notarytool credentials '$(NOTARY_PROFILE)' not stored. Run once:"; \
-	  echo "  xcrun notarytool store-credentials $(NOTARY_PROFILE) \\"; \
-	  echo "    --apple-id <your Apple ID email> --team-id <your team id> \\"; \
-	  echo "    --password <app-specific password from account.apple.com>"; \
+	@xcrun notarytool history --keychain-profile "$(NOTARY_PROFILE)" >/dev/null || { \
+	  echo "Could not verify '$(NOTARY_PROFILE)'. Check your connection and Keychain profile."; \
+	  echo "If the profile is missing, run"; \
+	  echo "  xcrun notarytool store-credentials \"$(NOTARY_PROFILE)\""; \
+	  echo "Enter your Apple ID, team ID and app-specific password when prompted."; \
 	  exit 1; }

@@ -5,6 +5,37 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.0] - 2026-12-15
+
+### Added
+
+- Photo and video previews open in a resizable window with full-screen support.
+- Play local WebM clips directly. The [optional media tools](README.md#convert-webm-or-mkv-to-mp4) add MKV playback with embedded or external text subtitles and generate thumbnails for both formats when macOS can't.
+- Create MP4 copies of local WebM and MKV clips from the Export menu or with `tethersnap pull --for-photos`. Conversion requires the same tools. Regular exports preserve the originals.
+- Browse and export MKV and panoramic OSV files. Fix Dates from Filenames can restore their Finder dates without modifying the media.
+- The Info inspector (⌘I) shows capture details, including dimensions, camera settings and duration when available. Select several items to see counts and total size.
+- Choose Fit or Fill for grid thumbnails. Tethersnap remembers the setting across launches.
+- TethersnapKit adds `MatroskaPhotosExporter` (also available as `WebMPhotosExporter`) and three properties on `CaptureItem` (`isLocalWebM`, `isLocalMKV` and `canConvertForPhotos`).
+
+### Changed
+
+- Drag from a thumbnail or empty space to select a rectangle. Dragging captures to Finder no longer exports them. Use Export (⌘⇧E) or the context menu.
+- View and Sort share a toolbar menu. Refresh sits beside the source name, and Fix Dates joins Open Folder at the bottom of the sidebar.
+- Updated the app icon.
+
+### Fixed
+
+- Grouped exports now number duplicate filenames consistently, so exporting captures separately no longer skips or overwrites one of them.
+- Exports preserve existing copies when the transfer size differs from the expected size. They also leave folders and symbolic links with the same name untouched.
+- Cleanup no longer deletes unrelated files that resemble temporary files. `fixdates --dry-run` leaves all files untouched.
+- Fix Dates could make some MP4, M4V and MOV files unplayable or crash on malformed metadata. It now reports those files as unsupported and leaves them unchanged.
+- Refreshing or switching sources could show stale thumbnails and previews or export the wrong capture.
+- Keyboard preview could open a deselected item, and drag selection could miss items when the grid resized.
+- Some local JPEG thumbnails showed black borders from the camera's embedded preview.
+- Tethersnap now selects the photo transfer interface on cameras with multiple USB interfaces and recognizes more cases where another app holds the connection.
+- Non-media files no longer count toward the USB capture limit. Oversized thumbnail and metadata replies are rejected before they can exhaust memory.
+- Some log messages exposed drive labels, folder names, filenames or USB data previews in the macOS unified log. These details are now private.
+
 ## [0.3.0] - 2026-10-18
 
 ### Added
